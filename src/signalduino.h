@@ -48,8 +48,7 @@
 
 // EEProm Address
 #define EE_MAGIC_OFFSET        0
-#define addr_features          0xff
-
+#define EE_FEATURES          0x3f
 
 // Predeclation
 void serialEvent();
@@ -57,8 +56,6 @@ void cronjob();
 int freeRam();
 void configSET();
 size_t writeCallback(const uint8_t *buf, uint8_t len = 1);
-
-
 
 //Includes
 //#include <avr/wdt.h>
@@ -78,14 +75,13 @@ SignalDetectorClass musterDec;
 #ifdef CMP_CC1101
   #include "cc1101.h"
 #endif
+
 volatile bool blinkLED = false;
 //String cmdstring = "";
 volatile unsigned long lastTime = micros();
 bool hasCC1101 = false;
 bool AfcEnabled = true;
 char IB_1[15]; // Input Buffer one - capture commands, 14 characters + '\0' (always null terminated)
-
-
 
 
 
@@ -131,16 +127,19 @@ void setup() {
   //wdt_reset();
 
   #ifdef CMP_CC1101
-    cc1101::setup();
+    cc1101::setup(); // set pins input/output, init SPI
   #endif
   initEEPROM();
 
   #ifdef CMP_CC1101
+    cc1101::CCpor();                     // power-on reset CC110x
     cc1101::CCinit();                    // CC1101 init
     hasCC1101 = cc1101::checkCC1101();   // Check for cc1101
+    musterDec.hasCC1101 = hasCC1101;
+
     if (hasCC1101)
     {
-      DBG_PRINT(FPSTR(TXT_CC1101)); DBG_PRINTLN(FPSTR(TXT_FOUND)); 
+      DBG_PRINT(FPSTR(TXT_CC1101)); DBG_PRINTLN(FPSTR(TXT_FOUND));
       musterDec.setCallback(&cc1101::getRSSI);                 // Provide the RSSI Callback
     }
   #endif 
@@ -179,21 +178,22 @@ void setup() {
 
 
 void cronjob() {
-  static uint8_t cnt = 0;
+  static uint16_t cnt = 0;
+
   cli();
   const unsigned long  duration = micros() - lastTime;
 
-  Timer1.setPeriod(32001);
+  //Timer1.setPeriod(32001); // setPeriod(microseconds);
 
   if (duration >= maxPulse) { //Auf Maximalwert pruefen.
+    lastTime = micros();
     int sDuration = maxPulse;
     if (isLow(PIN_RECEIVE)) { // Wenn jetzt low ist, ist auch weiterhin low
       sDuration = -sDuration;
     }
     FiFo.enqueue(sDuration);
-    lastTime = micros();
-  } else if (duration > 10000) {
-    Timer1.setPeriod(maxPulse-duration+16);
+//  } else if (duration > 10000) {
+//    Timer1.setPeriod(maxPulse-duration+16); // 32001 - 32000 + 16 = 17 µS
   }
 
   #ifdef PIN_LED_INVERSE
@@ -201,13 +201,16 @@ void cronjob() {
   #else
     digitalWrite(PIN_LED, blinkLED);
   #endif
-
   blinkLED = false;
-  sei();
 
-  // Infrequent time uncritical jobs (~ every 2 hours)
-  if (cnt++ == 0)  // if cnt is 0 at start or during rollover
+  // Infrequent time uncritical jobs
+  if (cnt == 0 || cnt == 32768) { // approximately every 17,5 minutes
     getUptime();
+    musterDec.reset();
+    FiFo.flush();
+  }
+  cnt++;
+  sei();
 }
 
 
@@ -230,7 +233,7 @@ void loop() {
       }
   #ifdef CMP_CC1101
     } else {
-      cc1101::getRxFifo();                   // xFSK = 0
+      cc1101::getRxFifo();                    // xFSK
     }
   #endif
 }
