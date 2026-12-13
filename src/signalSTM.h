@@ -32,7 +32,7 @@
 
 // EEProm Address
 #define EE_MAGIC_OFFSET      0
-#define addr_features        0xff
+#define EE_FEATURES        0x3f
 
 
 // Predeclation
@@ -117,13 +117,16 @@ void setup() {
   initEEPROM();
 
   #ifdef CMP_CC1101
+    cc1101::CCpor();                    // power-on reset CC110x
     cc1101::CCinit();                   // CC1101 init
     hasCC1101 = cc1101::checkCC1101();  // Check for cc1101
+    musterDec.hasCC1101 = hasCC1101;
+
     if (hasCC1101)
     {
       DBG_PRINT(FPSTR(TXT_CC1101)); DBG_PRINTLN(FPSTR(TXT_FOUND));
       musterDec.setCallback(&cc1101::getRSSI);          // Provide the RSSI Callback
-    } 
+    }
   #endif
 
   pinAsOutput(PIN_SEND);
