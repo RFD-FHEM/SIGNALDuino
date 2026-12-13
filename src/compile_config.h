@@ -3,6 +3,8 @@
 #ifndef _COMPILE_CONFIG_h
 #define _COMPILE_CONFIG_h
 
+#include <stdint.h> // without: error: 'uint8_t' does not name a type
+
 /*
  * Config flags for compiling correct options / boards Define only one!
  * ********************************************************************
@@ -17,9 +19,27 @@
 /*
  * compiling notes
  * ***************
-
   Platform IO
   radino_CC1101@debug  - size (29942 bytes) is greater than maximum allowed (28672 bytes)
+  Arduino-IDE - ESP32
+  2025-02-13 - Arduino Release v3.1.2 based on ESP-IDF v5.3 (seit dem Neustart wenn WiFi-SSID nicht gefunden wurde, offensichtlich muss AP mit Passwort erstellt werden)
+  2025-02-23 - Arduino Release v3.1.3 based on ESP-IDF v5.3
+  2025-04-02 - Arduino Release v3.2.0 based on ESP-IDF v5.4.1
+  2025-07-06 - Arduino Release v3.2.1 based on ESP-IDF v5.4.2
+  2025-08-16 - Arduino Release v3.3.0 based on ESP-IDF v5.5.0
+	2025-09-18 - Arduino Release v3.3.1 based on ESP-IDF v5.5.1
+	2025-10-10 - Arduino Release v3.3.2 based on ESP-IDF v5.5.1
+  2025-11-07 - Arduino Release v3.3.3 based on ESP-IDF v5.5.1+
+  2025-11-19 - Arduino Release v3.3.4 based on ESP-IDF v5.5.1+
+  2025-12-23 - Arduino Release v3.3.5 based on ESP-IDF v5.5.1+
+  2026-01-22 - Arduino Release v3.3.6 based on ESP-IDF v5.5.2 (freeram ca. 35 kB weniger, stark schwankende RSSI-Werte)
+  2026-02-12 - Arduino Release v3.3.7 based on ESP-IDF v5.5.2
+  2026-04-12 - Arduino Release v3.3.8 based on ESP-IDF v5.5.4
+  2026-06-05 - Arduino Release v3.3.10 based on ESP-IDF v5.5.4
+  2026-07-24 - Arduino Release v3.3.11 based on ESP-IDF v5.5.5 (Firmware ca. 18 kB kleiner)
+  2026-09-19 - Arduino Release v3.3.12 based on ESP-IDF v5.5.5
+  2026-11-17 - Arduino Release v3.3.13 based on ESP-IDF v5.5.6+
+  2026-11-19 - Arduino Release v4.0.0 based on ESP-IDF v6.1.1 (nicht verwendet, braucht viel mehr Flash)
 */
 
 
@@ -45,7 +65,7 @@
 */
 
 #ifndef PROGVERS
-  #define PROGVERS               "4.0.12+20261026"   // platformio will set this to the correct value (lateste tag with commits since latest tag)
+  #define PROGVERS               "4.1.0+20261204"   // platformio will set this to the correct value (latest tag with commits since latest tag)
 #endif
 
 #ifdef OTHER_BOARD_WITH_CC1101
@@ -87,8 +107,10 @@
     //#define PIN_LED_INVERSE           // use this setting for the LED_BUILTIN on WEMOS boards
   #elif defined(ESP32)
     #define PIN_LED              2    // D2  | G2 (depending on type / clone / seller)
-    #define PIN_SEND             4    // D4  | G4 (depending on type / clone / seller) // GDO0 Pin TX out
-    #define PIN_RECEIVE          13   // D13 | G13 (depending on type / clone / seller) --> old 16, not good (serial) and not all boards n.c.
+    const uint8_t pinSend[]    = { 4, 26, 21, 16}; // -> CC1101 GDO0 Pins TX out
+    const uint8_t pinReceive[] = {13, 25, 22, 33}; // -> CC1101 GDO2 Pins RX in
+    #define PIN_RECEIVE          pinReceive[0]
+    #define PIN_RECEIVE_1        pinReceive[1]
     #define ETHERNET_PRINT
   #else
     #define PIN_LED              9
@@ -104,8 +126,10 @@
     //#define PIN_LED_INVERSE           // use this setting for the LED_BUILTIN on WEMOS boards
   #elif defined(ESP32)
     #define PIN_LED              2    // D2  | G2 (depending on type / clone / seller)
-    #define PIN_SEND             4    // D4  | G4 (depending on type / clone / seller) // GDO0 Pin TX out
-    #define PIN_RECEIVE          13   // D13 | G13 (depending on type / clone / seller) --> old 16, not good (serial) and not all boards n.c.
+    const uint8_t pinSend[]    = { 4, 26, 21, 16}; // Pins TX out
+    const uint8_t pinReceive[] = {13, 25, 22, 33}; // Pins RX in
+    #define PIN_RECEIVE          pinReceive[0]
+    #define PIN_RECEIVE_1        pinReceive[1]
     #define ETHERNET_PRINT
   #elif ARDUINO_MAPLEMINI_F103CB
     #define PIN_LED              33
