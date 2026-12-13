@@ -137,12 +137,17 @@ static const char TXT_WRITE[]           PROGMEM = "write ";
 
 #ifdef ETHERNET_PRINT
   #include <WiFiClient.h>
-  extern WiFiClient serverClient;
-  #define MSG_PRINTER serverClient
+  #ifdef ESP32
+    extern uint8_t radioNr;
+    extern WiFiClient serverClient[4];
+    #define MSG_PRINTER serverClient[radioNr]
+  #elif defined(ESP8266)
+    extern WiFiClient serverClient;
+    #define MSG_PRINTER serverClient
+  #endif
 #else
   #define MSG_PRINTER Serial
 #endif
-
 
 #ifdef ETHERNET_DEBUG         // variable is not defined
   #define DBG_PRINTER Client  // now used ???
