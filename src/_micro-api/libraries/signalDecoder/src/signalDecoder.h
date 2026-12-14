@@ -90,25 +90,11 @@
   #endif
 #endif
 
-#ifndef WIFI_ESP              /* variable is not defined, where is this used ??? */
-  #include "output.h"         /* Dependency is needed */
-#else
-/*
- * this code no needed, variable WIFI_ESP not defined
- * 
- * #include <ESP8266WiFi.h>
- * extern WiFiClient serverClient;
- * #define DBG_PRINTER Serial
- * #define DBG_PRINT(...) { DBG_PRINTER.print(__VA_ARGS__); }
- * #define DBG_PRINTLN(...) { DBG_PRINTER.println(__VA_ARGS__); }
- */
-#endif
-
+#include "output.h"         /* Dependency is needed */
 
 #define SDC_PRINT(...)    write(__VA_ARGS__)
 #define SDC_WRITE(b)      write((const uint8_t*)b,(uint8_t) 1) 
 #define SDC_PRINTLN(...)  write(__VA_ARGS__); write(char(0xA));
-
 
 #ifndef F 
   #define F(V1) V1
@@ -153,7 +139,7 @@ public:
 	SignalDetectorClass() : first(buffer), last(nullptr), message(4) { 
 																		 buffer[0] = 0; reset(); mcMinBitLen = 17; 	
 																		 MsMoveCount = 0; 
-																		 MredEnabled = 1;      // 1 = compress printmsg 
+																		 //MredEnabled = 1;      // 1 = compress printmsg 
 																		 mcdecoder = nullptr;
 																		};
 
@@ -166,15 +152,23 @@ public:
 	void setCallback(rssiCallback_t callbackfunction) { _rssiCallback = callbackfunction; };
 	void setCallback(streamCallback_t callbackfunction) { _streamCallback = callbackfunction; }
 	static uint8_t default_rssiValue() { return RSSI_NOT_AVAILABLE; };	// Dummy return if no rssi value can be retrieved from receiver
-	
 	//private:
-  	void SDC_PRINT_intToHex(unsigned int numberToPrint);
+	void SDC_PRINT_intToHex(unsigned int numberToPrint);
 
 	int8_t clock;                           // index to clock in pattern
-	bool MUenabled;
-	bool MCenabled;
-	bool MSenabled;
-	bool MredEnabled;                       // compress printMsgRaw
+	#ifdef ESP32
+		bool MUenabled[4];
+		bool MCenabled[4];
+		bool MSenabled[4];
+		bool MredEnabled[4];                  // compress printMsgRaw
+		bool hasCC1101;
+	#else
+		bool MUenabled;
+		bool MCenabled;
+		bool MSenabled;
+		bool MredEnabled;                     // compress printMsgRaw
+		bool hasCC1101;
+	#endif
 	uint8_t MsMoveCount;
 
 	uint8_t histo[maxNumPattern];
@@ -204,7 +198,7 @@ public:
 											//String postamble;
 	bool mcDetected;						// MC Signal alread detected flag
 	uint8_t mcMinBitLen;					// min bit Length
-	uint8_t rssiValue=0;					// Holds the RSSI value retrieved via a rssi callback
+	uint8_t rssiValue;  					// Holds the RSSI value retrieved via a rssi callback
 
 	rssiCallback_t _rssiCallback = &SignalDetectorClass::default_rssiValue;			// Holds the pointer to a callback Function
 	streamCallback_t _streamCallback = nullptr;	// Holds the pointer to a callback Function

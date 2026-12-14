@@ -336,7 +336,11 @@ void SignalDetectorClass::processMessage()
 			compress_pattern();
 			//calcHisto();
 			getClock();
+	#ifdef ESP32
+			if (state == clockfound && MSenabled[radioNr]) getSync();
+	#else
 			if (state == clockfound && MSenabled) getSync();
+	#endif
 		}
 		else {
 			calcHisto();
@@ -399,11 +403,15 @@ void SignalDetectorClass::processMessage()
 				/* ### ### Output raw message Data ### ### */
 				SDC_PRINT(MSG_START);
 
-				if (MredEnabled) {
+				#ifdef ESP32
+					if (MredEnabled[radioNr]) // compress printmsg
+				#else
+					if (MredEnabled) // compress printmsg
+				#endif
+				{ // Ms komprimiert
 					int patternInt;
 					uint8_t patternLow;
 					uint8_t patternIdx;
-
 					SDC_PRINT("Ms;");
 					for (uint8_t idx = 0; idx < patternLen; idx++)
 					{
@@ -457,11 +465,9 @@ void SignalDetectorClass::processMessage()
 					SDC_PRINT(";C"); SDC_PRINT(clock + 48); SDC_PRINT(";S"); SDC_PRINT(sync + 48); SDC_PRINT(';');
 
 					//␂Ms;��;��;���;��;D$$!!!###!#!#!!!!#!##!##!!##!!!!!!!!!!!!!!#!!␂;C2;S4;    RF1;    O;m2;␃
-					
 					writeRSSI();
-
 				}
-				else {
+				else { // MS nicht komprimiert
 					SDC_PRINT("MS;");
 
 					for (uint8_t idx = 0; idx < patternLen; idx++)
@@ -536,15 +542,23 @@ void SignalDetectorClass::processMessage()
 			}
 		}
 MUOutput:
-		if (success == false && (MUenabled || MCenabled)) {
-
+	#ifdef ESP32
+		if (success == false && (MUenabled[radioNr] || MCenabled[radioNr]))
+	#else
+		if (success == false && (MUenabled || MCenabled))
+	#endif
+		{
 			#if DEBUGDECODE > 0
 				DBG_PRINT(" check:");
 
 				//printOut();
 			#endif	
 			// Message has a clock puls, but no sync. Try to decode this
+	#ifdef ESP32
+			if (MCenabled[radioNr])
+	#else
 			if (MCenabled)
+	#endif
 			{
 				//DBG_PRINT(" mc: ");
 				//SDC_PRINT(" try mc ");
@@ -643,7 +657,12 @@ MUOutput:
 				}
 			}
 		}
-		if (MUenabled && !mcDetected && state == clockfound && success == false && message.valcount >= minMessageLen) {
+		#ifdef ESP32
+			if (MUenabled[radioNr] && !mcDetected && state == clockfound && success == false && message.valcount >= minMessageLen)
+		#else
+			if (MUenabled && !mcDetected && state == clockfound && success == false && message.valcount >= minMessageLen)
+		#endif
+			{
 
 				#if DEBUGDECODE > 1
 					DBG_PRINT(" MU found: ");
@@ -651,7 +670,12 @@ MUOutput:
 
 				SDC_PRINT(MSG_START);
 
-				if (MredEnabled) {
+			#ifdef ESP32
+				if (MredEnabled[radioNr]) // compress printmsg
+			#else
+				if (MredEnabled) // compress printmsg
+			#endif
+				{  // Mu komprimiert
 					int patternInt;
 					uint8_t patternLow;
 					uint8_t patternIdx;
@@ -703,7 +727,7 @@ MUOutput:
 					//␂Mu;���;�؁;���;���;���;�Å;���;�܅;D␁#$TgTTgggggggggggTgggT;C7;    R21;    ␃
 					writeRSSI();
 				}
-				else {
+				else { // MU nicht komprimiert
 				
 					SDC_PRINT("MU;");
 					calcHisto();
@@ -788,6 +812,7 @@ MUOutput:
 	//SDC_PRINTLN("process finished");
 }
 
+
 /* function to convert to HEX without a leading zero */
 void SignalDetectorClass::SDC_PRINT_intToHex(unsigned int numberToPrint) {  // smaller memory variant for sprintf hex output ( sprintf(buf, "R%X;", value) )
   if (numberToPrint >= 16)
@@ -797,7 +822,6 @@ void SignalDetectorClass::SDC_PRINT_intToHex(unsigned int numberToPrint) {  // s
 }
 
 
-
 void SignalDetectorClass::reset()
 {
 	patternLen = 0;
@@ -805,7 +829,7 @@ void SignalDetectorClass::reset()
 	message.reset();
 	//	bitcnt = 0;
 	state = searching;
-	clock = sync = -1;
+	// clock = sync = -1;
 	for (uint8_t i = 0; i<maxNumPattern; ++i)
 		histo[i] = pattern[i] = 0;
 	success = false;
@@ -945,6 +969,7 @@ void SignalDetectorClass::calcHisto(const uint8_t startpos, uint8_t endpos)
 	}
 
 	if (endpos == 0) endpos = message.valcount;
+
 	uint16_t bstartpos = startpos *4/8;
 	uint16_t bendpos = endpos*4 / 8;
 	uint8_t bval=0;
@@ -1063,7 +1088,12 @@ bool SignalDetectorClass::getSync()
 void SignalDetectorClass::writeRSSI() {
 	if (rssiValue != RSSI_NOT_AVAILABLE) {
 		SDC_PRINT("R");
-		if (MredEnabled) {
+	#ifdef ESP32
+		if (MredEnabled[radioNr]) // compress printmsg
+	#else
+		if (MredEnabled) // compress printmsg
+	#endif
+		{
 			SDC_PRINT_intToHex(rssiValue);
 		} else {
 			char buf[8];
@@ -1074,7 +1104,6 @@ void SignalDetectorClass::writeRSSI() {
 		SDC_PRINT(';');
 	}
 }
-
 
 
 /*
@@ -1453,7 +1482,7 @@ bool ManchesterpatternDecoder::doDecode() {
 				#endif
 			} else {  // No long
 				const int8_t mpiPlusOne = pdec->message[i + 1]; // get  next pattern for further processing
-				if (    pdec->message.valcount - 2 <= i ||
+				if ( pdec->message.valcount - 2 <= i ||
 					(	bit == 0 && (mpi != shortlow  || mpiPlusOne != shorthigh) ) ||
 					(	bit == 1 && (mpi != shorthigh || mpiPlusOne != shortlow) )
 				   ) {
