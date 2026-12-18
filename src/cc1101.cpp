@@ -318,6 +318,7 @@ uint8_t cc1101::chipVersionRev() {
 uint8_t cc1101::chipVersion() {
 	uint8_t version = chipVersionRev();
 	if (cc1101::revision != 0x00 && (version == 0xFF || version == 0x00)) {
+		revision = 0x00;
 		version = chipVersionRev();
 	}
 	return version;
