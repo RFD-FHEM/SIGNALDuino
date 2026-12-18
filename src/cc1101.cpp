@@ -328,7 +328,7 @@ bool cc1101::checkCC1101() {
 #ifdef CMP_CC1101
 	uint8_t version = chipVersion();                // Version
 	#ifdef DEBUG
-		uint8_t partnum = readReg((revision == 0x01 ? CC1101_PARTNUM_REV01 : CC1101_PARTNUM_REV00), CC1101_STATUS); // Addr 0x30 or 0xF0
+		uint8_t partnum = readReg((revision == 0x01 ? CC1101_PARTNUM_REV01 : CC1101_PARTNUM_REV00), CC1101_READ_SINGLE);  // Partnum
 		DBG_PRINT(FPSTR(TXT_CCREVISION));	DBG_PRINT("0x"); DBG_PRINTLN(version, HEX);
 		DBG_PRINT(FPSTR(TXT_CCPARTNUM)); DBG_PRINT("0x"); DBG_PRINTLN(partnum, HEX);
 	#endif
