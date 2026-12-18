@@ -248,13 +248,18 @@ void cc1101::readCCreg(const uint8_t reg) {         // read CC1101 register
 
 void cc1101::commandStrobes(void) {
 	uint8_t reg;
+	uint8_t val;
+	uint8_t val1;
 
 	if (isHexadecimalDigit(IB_1[3])) {
 		reg = (uint8_t)strtol(&IB_1[2], nullptr, 16);  // address strobe command | CC1101 - Table 42: Command Strobes
 		if (reg < 0x3E) {
-			cmdStrobe(reg);
+			val = cmdStrobe(reg);
 			delay(1);
-			cmdStrobe(0x3D);                 //  No operation. May be used to get access to the chip status byte.
+			val1 = cmdStrobe(0x3D);                 //  No operation. May be used to get access to the chip status byte.
+			MSG_PRINT(F("cmdStrobeReg ")); MSG_PRINTtoHEX(reg); MSG_PRINT(F(" chipStatus ")); MSG_PRINTtoHEX(val >> 4);
+			MSG_PRINT(F(" delay1 ")); MSG_PRINTtoHEX(val1 >> 4); // cmdStrobeReg 36 chipStatus 00 delay1 00
+			MSG_PRINTLN("");
 		}
 	}
 }
