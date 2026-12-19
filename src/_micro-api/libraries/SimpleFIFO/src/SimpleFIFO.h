@@ -84,7 +84,7 @@ bool  SimpleFIFO<T,rawSize>::enqueue( T element ) {
 #endif
 	if ( count() >= rawSize ) { return false; }
 	numberOfElements = numberOfElements + 1;
-	nextIn %= size;
+	nextIn = nextIn % size;
 	raw[nextIn] = element;
 	nextIn = nextIn + 1; // advance to next index
 	return true;
@@ -97,7 +97,7 @@ T IRAM_ATTR SimpleFIFO<T, rawSize>::dequeue() {
 T SimpleFIFO<T,rawSize>::dequeue() {
 #endif
 	numberOfElements = numberOfElements - 1;
-	nextOut %= size;
+	nextOut = nextOut % size;
 	out = nextOut;
 	nextOut = nextOut + 1;
 	return raw[out];

@@ -10,7 +10,11 @@
 #endif
 #include "compile_config.h"
 
-extern bool hasCC1101;
+#ifdef ESP32
+	extern bool hasCC1101[4];
+#else
+  extern bool hasCC1101;
+#endif
 extern char IB_1[15];  // 14 characters + '\0'
 
 //================================= RAW Send ======================================
@@ -34,7 +38,11 @@ void send_raw(char *startpos, char *endpos, const int16_t *buckets)
 		while (stoptime > micros()) {
 			;
 		}
-		isLow ? digitalLow(PIN_SEND) : digitalHigh(PIN_SEND);
+		#ifdef ESP32
+			isLow ? digitalLow(pinSend[radioNr]) : digitalHigh(pinSend[radioNr]);
+		#else
+			isLow ? digitalLow(PIN_SEND) : digitalHigh(PIN_SEND);
+		#endif
 		stoptime += dur;
 	}
 	while (stoptime > micros()) {
@@ -58,9 +66,17 @@ void send_mc(const char *startpos, const char *endpos, const int16_t clock)
 		for (bit = 0x8; bit > 0; bit >>= 1) {
 			for (byte i = 0; i <= 1; i++) {
 				if ((i == 0 ? (b & bit) : !(b & bit)))
-					digitalLow(PIN_SEND);
+					#ifdef ESP32
+						digitalLow(pinSend[radioNr]);
+					#else
+						digitalLow(PIN_SEND);
+					#endif
 				else
-					digitalHigh(PIN_SEND);
+					#ifdef ESP32
+						digitalHigh(pinSend[radioNr]);
+					#else
+						digitalHigh(PIN_SEND);
+					#endif
 
 				stoptime += clock;
 				while (stoptime > micros())
@@ -210,7 +226,12 @@ void send_cmd()
 		else if (msg_beginptr[0] == 'F' && msg_beginptr[1] == '=')
 		{
 		ccParamAnz = (msg_endptr - msg_beginptr - 1) / 2;
-		if (ccParamAnz > 0 && ccParamAnz <= 5 && hasCC1101) {
+	#ifdef ESP32
+		if (ccParamAnz > 0 && ccParamAnz <= 5 && hasCC1101[radioNr])
+	#else
+		if (ccParamAnz > 0 && ccParamAnz <= 5 && hasCC1101)
+	#endif
+		{
 			//uint8_t hex;
 			DBG_PRINT(F("write new ccregs #"));			DBG_PRINTLN(ccParamAnz);
 			char b[3];
@@ -231,7 +252,6 @@ void send_cmd()
 		{
 			DBG_PRINTLN(F("break loop"));
 			break; // break the loop now
-
 		}
 		else {
 			if (msg_endptr != buf)
@@ -272,7 +292,12 @@ void send_cmd()
 	} while (msg_beginptr != NULL);
 
 #ifdef CMP_CC1101
-	if (hasCC1101) {
+	#ifdef ESP32
+		if (hasCC1101[radioNr])
+	#else
+		if (hasCC1101)
+	#endif
+	{
 	  cc1101::setTransmitMode();
 	}
 #endif
@@ -307,8 +332,11 @@ void send_cmd()
             }
           }
         #endif
-
+        #ifdef ESP32
+          if (command[cmdNo].type != 3) { digitalLow(pinSend[radioNr]); } /* only not xFSK */
+        #else
           if (command[cmdNo].type != 3) { digitalLow(PIN_SEND); } /* only not xFSK */
+        #endif
         }
         
 		if (extraDelay) delay(1);
