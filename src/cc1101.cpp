@@ -444,7 +444,7 @@ void cc1101::setIdleMode() {
 }
 
 uint8_t cc1101::currentMode() {
-	return readReg((revision == 0x01 ? CC1101_MARCSTATE_REV01 : CC1101_MARCSTATE_REV00), CC1101_STATUS);
+	return readReg((revision == 0x01 ? CC1101_MARCSTATE_REV01 : CC1101_MARCSTATE_REV00), CC1101_READ_BURST);
 }
 
 void cc1101::setReceiveMode()
