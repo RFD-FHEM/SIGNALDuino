@@ -257,6 +257,7 @@ void cc1101::commandStrobes(void) {
 			val = cmdStrobe(reg);
 			delay(1);
 			val1 = cmdStrobe(0x3D);                 //  No operation. May be used to get access to the chip status byte.
+			// ToDo: Ausgaben nur für Tests?
 			MSG_PRINT(F("cmdStrobeReg ")); MSG_PRINTtoHEX(reg); MSG_PRINT(F(" chipStatus ")); MSG_PRINTtoHEX(val >> 4);
 			MSG_PRINT(F(" delay1 ")); MSG_PRINTtoHEX(val1 >> 4); // cmdStrobeReg 36 chipStatus 00 delay1 00
 			MSG_PRINTLN("");
@@ -275,15 +276,10 @@ void cc1101::writeCCreg(uint8_t reg, uint8_t var) { // write CC1101 register
 		  ccmode = ( var & 0x70 ) >> 4;                // read modulation direct from 0x12 MDMCFG2
 		#endif
 	}
-
-    /*
-     * sprintf(b,"W%02X%02X",reg,var); // is 48 bytes bigger
-     */
-		
-    MSG_PRINT('W');
-    MSG_PRINTtoHEX(reg);
-    MSG_PRINTtoHEX(var);
-    MSG_PRINTLN("");
+	// MSG_PRINT('W');
+	// MSG_PRINTtoHEX(reg);
+	// MSG_PRINTtoHEX(var);
+	// MSG_PRINTLN("");
 	}
 }
 
