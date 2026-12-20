@@ -269,17 +269,18 @@ void cc1101::writeCCreg(uint8_t reg, uint8_t var) { // write CC1101 register
 	if (reg > 1 && reg < 0x40) {
 		writeReg(reg - EE_CC1101_CFG, var);
 
-	if (reg - EE_CC1101_CFG == 18) {
-		#ifdef ESP32
-			ccmode[radioNr] = ( var & 0x70 ) >> 4;       // read modulation direct from 0x12 MDMCFG2
-		#else
-		  ccmode = ( var & 0x70 ) >> 4;                // read modulation direct from 0x12 MDMCFG2
-		#endif
-	}
-	// MSG_PRINT('W');
-	// MSG_PRINTtoHEX(reg);
-	// MSG_PRINTtoHEX(var);
-	// MSG_PRINTLN("");
+		if (reg - EE_CC1101_CFG == 18) {
+			#ifdef ESP32
+				ccmode[radioNr] = ( var & 0x70 ) >> 4;       // read modulation direct from 0x12 MDMCFG2
+			#else
+				ccmode = ( var & 0x70 ) >> 4;                // read modulation direct from 0x12 MDMCFG2
+			#endif
+		}
+		// ToDo: Ausgaben nur für Tests?
+		MSG_PRINT('W');
+		MSG_PRINTtoHEX(reg);
+		MSG_PRINTtoHEX(var);
+		MSG_PRINTLN("");
 	}
 }
 
