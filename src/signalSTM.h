@@ -32,7 +32,7 @@
 
 // EEProm Address
 #define EE_MAGIC_OFFSET      0
-#define EE_FEATURES        0x3f
+#define EE_FEATURES        0xff
 
 
 // Predeclation

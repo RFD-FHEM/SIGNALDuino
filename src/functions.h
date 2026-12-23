@@ -228,7 +228,7 @@ void disableReceive() {
     int8_t dat = ms | mu | mc | red | afc;
   #endif
   #ifdef ESP32
-    EEPROM.write(EE_FEATURES + radioNr * 64, dat);
+    EEPROM.write(EE_FEATURES - radioNr, dat);
   #else
     EEPROM.write(EE_FEATURES, dat);
   #endif
@@ -243,7 +243,7 @@ void disableReceive() {
   void getFunctions(bool *ms, bool *mu, bool *mc, bool *red, bool *afc) {
 #endif
   #ifdef ESP32
-    int8_t dat = EEPROM.read(EE_FEATURES + radioNr * 64);
+    int8_t dat = EEPROM.read(EE_FEATURES - radioNr);
   #else
     int8_t dat = EEPROM.read(EE_FEATURES);
   #endif

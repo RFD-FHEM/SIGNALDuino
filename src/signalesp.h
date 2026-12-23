@@ -14,7 +14,7 @@
 
 // EEPROM addresses
 #define EE_MAGIC_OFFSET        0
-#define EE_FEATURES            0x3F  // 1 byte for features ms, mu, mc, afc, wmbus (EE_FEATURES + radioNr * 64)
+#define EE_FEATURES            0xFF  // 1 byte for features ms, mu, mc, afc, wmbus (ESP32 EE_FEATURES - radioNr)
 #define EE_IP                  0x100 // 4 byte for IP address
 #define EE_GW                  0x104 // 4 byte for gateway address
 #define EE_SNM                 0x108 // 4 byte for subnet mask
