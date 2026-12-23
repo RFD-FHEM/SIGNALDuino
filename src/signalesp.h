@@ -395,18 +395,24 @@ musterDec.setCallback(writeCallback);
 #ifdef ESP32
   musterDec1.setCallback(writeCallback);
 #endif
-#ifdef CMP_CC1101
-  #ifdef ESP32
-    for (radioNr = 0; radioNr < 2; radioNr++) { // ASK/OOK nur bei Radio 0 und 1
+#ifdef ESP32
+  for (radioNr = 0; radioNr < 2; radioNr++) {   // ASK/OOK nur bei Radio 0 und 1
+    #ifdef CMP_CC1101
       if (!hasCC1101[radioNr]) {                // nur wenn kein CC110x erkannt wurde
+    #endif
         enableReceive();                        // wird schon in cc1101::CCinit() ausgeführt
         DBG_PRINTLN(FPSTR(TXT_RECENA));         // "receiver enabled"
+    #ifdef CMP_CC1101
       }
+    #endif
     }
-  #else
+#else
+  #ifdef CMP_CC1101
     if (!hasCC1101 || cc1101::regCheck()) { // regCheck -> set for ASK/OOK
+  #endif
       enableReceive();
       DBG_PRINTLN(FPSTR(TXT_RECENA)); // "receiver enabled"
+  #ifdef CMP_CC1101
     }
   #endif
 #endif
