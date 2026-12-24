@@ -417,7 +417,13 @@ musterDec.setCallback(writeCallback);
   #endif
 #endif
 
-MSG_PRINTER.setTimeout(400);
+#ifdef ESP32
+  for (uint8_t i = 0; i < 4; i++) {
+    serverClient[i].setTimeout(400);
+  }
+#else
+  MSG_PRINTER.setTimeout(400);
+#endif
 
 #ifdef ESP32
   esp_timer_start_periodic(cronTimer_handle, 32001);
