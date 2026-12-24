@@ -13,7 +13,7 @@
 #define isHigh(pin) (digitalRead(pin) == HIGH)
 #define isLow(pin) (digitalRead(pin) == LOW)
 #define EE_MAGIC_OFFSET        0
-#define addr_features          0xff
+#define EE_FEATURES            0xFF
 #define MAX_SRV_CLIENTS        2
 
 

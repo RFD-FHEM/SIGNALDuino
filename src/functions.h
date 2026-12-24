@@ -20,16 +20,32 @@
   extern SimpleFIFO<int, FIFO_LENGTH> FiFo; //store FIFO_LENGTH # ints
   extern SignalDetectorClass musterDec;
   extern void DBG_PRINTtoHEX(uint8_t b);
-  extern bool AfcEnabled;
-  extern bool hasCC1101;
-  #ifdef CMP_CC1101
-    extern int8_t cc1101::freqOffAcc;
-    extern float cc1101::freqErrAvg;
-    #if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
-      extern bool wmbus;
-      extern bool wmbus_t;
-    #endif 
-  #endif 
+
+  #ifdef ESP32
+    extern bool AfcEnabled[4];
+    extern bool hasCC1101[4];
+    extern uint8_t radioNr;
+    extern volatile unsigned long lastTime1;
+    extern SimpleFIFO<int, FIFO_LENGTH> FiFo1; //store FIFO_LENGTH # ints
+    extern SignalDetectorClass musterDec1;
+    #ifdef CMP_CC1101
+      extern int8_t cc1101::freqOffAcc[4];
+      extern float cc1101::freqErrAvg[4];
+      extern bool wmbus[4];
+      extern bool wmbus_t[4];
+    #endif
+  #else
+    extern bool AfcEnabled;
+    extern bool hasCC1101;
+    #ifdef CMP_CC1101
+      extern int8_t cc1101::freqOffAcc;
+      extern float cc1101::freqErrAvg;
+      #if defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB)
+        extern bool wmbus;
+        extern bool wmbus_t;
+      #endif
+    #endif
+  #endif
 
   #define pulseMin  90
 
@@ -81,20 +97,68 @@ void IRAM_ATTR handleInterrupt() {
   #endif
 }
 
+#ifdef ESP32
+void IRAM_ATTR handleInterrupt1() {
+  portMUX_TYPE mutex = portMUX_INITIALIZER_UNLOCKED;
+  portENTER_CRITICAL(&mutex);
+  const unsigned long Time = micros();
+  const unsigned long  duration = Time - lastTime1;
+  lastTime1 = Time;
+  if (duration >= pulseMin) { //kleinste zulaessige Pulslaenge
+    int sDuration;
+    if (duration < maxPulse) { //groesste zulaessige Pulslaenge, max = 32000
+      sDuration = int(duration); //das wirft bereits hier unnoetige Nullen raus und vergroessert den Wertebereich
+    } else {
+      sDuration = maxPulse; // Maximalwert set to maxPulse defined in lib.
+    }
+    if (isHigh(PIN_RECEIVE_1)) { // Wenn jetzt high ist, dann muss vorher low gewesen sein, und dafuer gilt die gemessene Dauer.
+      sDuration = -sDuration;
+    }
+    FiFo1.enqueue(sDuration);
+  } // else => trash
+  portEXIT_CRITICAL(&mutex);
+}
+#endif
 
 void enableReceive() {
-  attachInterrupt(digitalPinToInterrupt(PIN_RECEIVE), handleInterrupt, CHANGE);
+  #ifdef ESP32
+    if (radioNr == 0) {
+      attachInterrupt(digitalPinToInterrupt(PIN_RECEIVE), handleInterrupt, CHANGE);
+    }
+    if (radioNr == 1) {
+      attachInterrupt(digitalPinToInterrupt(PIN_RECEIVE_1), handleInterrupt1, CHANGE);
+    }
+  #else
+    attachInterrupt(digitalPinToInterrupt(PIN_RECEIVE), handleInterrupt, CHANGE);
+  #endif
   #ifdef CMP_CC1101
-    if (hasCC1101) cc1101::setReceiveMode();
+    #ifdef ESP32
+      if (hasCC1101[radioNr]) cc1101::setReceiveMode();
+    #else
+      if (hasCC1101) cc1101::setReceiveMode();
+    #endif
   #endif
 }
 
 
 void disableReceive() {
-  detachInterrupt(digitalPinToInterrupt(PIN_RECEIVE));
+  #ifdef ESP32
+    if (radioNr == 0) {
+      detachInterrupt(digitalPinToInterrupt(PIN_RECEIVE));
+    }
+    if (radioNr == 1) {
+      detachInterrupt(digitalPinToInterrupt(PIN_RECEIVE_1));
+    }
+  #else
+    detachInterrupt(digitalPinToInterrupt(PIN_RECEIVE));
+  #endif
 
   #ifdef CMP_CC1101
-    if (hasCC1101) cc1101::setIdleMode();
+    #ifdef ESP32
+      if (hasCC1101[radioNr]) cc1101::setIdleMode();
+    #else
+      if (hasCC1101) cc1101::setIdleMode();
+    #endif
   #endif
 }
 
@@ -102,19 +166,44 @@ void disableReceive() {
 //================================= EEProm commands ======================================
 // apply the runtime side effects of the feature flags without storing them in EEPROM
 #if defined (CMP_CC1101) && (defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB))
-  void applyFunctions(const int8_t afc, const int8_t wmbus, const int8_t wmbus_t) {
+  void applyFunctions(const int8_t afc, const int8_t a_wmbus, const int8_t wmbus_t) {
 #else
   void applyFunctions(const int8_t afc) {
 #endif
   #ifdef CMP_CC1101
     if (afc == 0) { // reset AFC
-      cc1101::freqOffAcc = 0;
-      cc1101::freqErrAvg = 0;
+      #ifdef ESP32
+        cc1101::freqOffAcc[radioNr] = 0;
+        cc1101::freqErrAvg[radioNr] = 0;
+      #else
+        cc1101::freqOffAcc = 0;
+        cc1101::freqErrAvg = 0;
+      #endif
       cc1101::writeReg(static_cast<uint8_t>(0x0C), static_cast<uint8_t>(afc) ); // reset 0x0C: FSCTRL0 – Frequency Synthesizer Control
     }
-    #if defined (ESP8266) || defined (ESP32)
-      if (wmbus == 1) { // WMBus
-        mbus_init(wmbus_t + 1); // WMBus mode S or T
+
+    #if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
+      bool anyWmbusActive = false;
+      #ifdef ESP32
+        for (uint8_t i = 0; i < 4; i++) {
+          if (i != radioNr && wmbus[i] == 1) {
+            anyWmbusActive = true;
+            break;
+          }
+        }
+        if (anyWmbusActive == true) {
+        	wmbus[radioNr] = 0;
+        } else {
+        	wmbus[radioNr] = a_wmbus;
+        }
+      #endif
+      if (anyWmbusActive == false) { // kein WMBus aktiv
+        if (a_wmbus == 1) { // WMBus
+          mbus_init(wmbus_t + 1); // WMBus mode S or T
+        } else {
+          cc1101::setIdleMode();
+          mbus_init(0); // WMBus explizit abschalten, wenn wmbus == 0
+        }
       }
     #endif
   #endif
@@ -138,7 +227,11 @@ void disableReceive() {
   #else
     int8_t dat = ms | mu | mc | red | afc;
   #endif
-  EEPROM.write(addr_features, dat);
+  #ifdef ESP32
+    EEPROM.write(EE_FEATURES - radioNr, dat);
+  #else
+    EEPROM.write(EE_FEATURES, dat);
+  #endif
   #if defined(ESP8266) || defined(ESP32)
     EEPROM.commit();
   #endif
@@ -149,8 +242,11 @@ void disableReceive() {
 #else
   void getFunctions(bool *ms, bool *mu, bool *mc, bool *red, bool *afc) {
 #endif
-  int8_t dat = EEPROM.read(addr_features);
-
+  #ifdef ESP32
+    int8_t dat = EEPROM.read(EE_FEATURES - radioNr);
+  #else
+    int8_t dat = EEPROM.read(EE_FEATURES);
+  #endif
   *ms = bool(dat &(1 << 0));
   *mu = bool(dat &(1 << 1));
   *mc = bool(dat &(1 << 2));
@@ -177,7 +273,7 @@ void dumpEEPROM() {
 
 void initEEPROM(void) { 
   #if defined(ESP8266) || defined(ESP32)
-  EEPROM.begin(512); //Max bytes of eeprom to use
+    EEPROM.begin(512); //Max bytes of eeprom to use
   #endif
   if (EEPROM.read(EE_MAGIC_OFFSET) == VERSION_1 && EEPROM.read(EE_MAGIC_OFFSET + 1) == VERSION_2) {
     DBG_PRINT(F("Reading values from ")); DBG_PRINT(FPSTR(TXT_EEPROM)); DBG_PRINT(FPSTR(TXT_DOT)); DBG_PRINT(FPSTR(TXT_DOT));
@@ -191,15 +287,42 @@ void initEEPROM(void) {
     EEPROM.write(EE_MAGIC_OFFSET, VERSION_1);
     EEPROM.write(EE_MAGIC_OFFSET + 1, VERSION_2);
     #ifdef CMP_CC1101
-      cc1101::ccFactoryReset();
+      #ifdef ESP32
+        for (radioNr = 0; radioNr < 4; radioNr++) {
+          cc1101::ccFactoryReset();
+        }
+      #else
+        cc1101::ccFactoryReset();
+      #endif
     #endif
-
     #if defined(ESP8266) || defined(ESP32)
       EEPROM.commit();
     #endif
   }
-  #if defined (CMP_CC1101) && (defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB))
-    getFunctions(&musterDec.MSenabled, &musterDec.MUenabled, &musterDec.MCenabled, &musterDec.MredEnabled, &AfcEnabled, &wmbus, &wmbus_t);
+  #ifdef ESP32
+    #ifdef CMP_CC1101
+      for (radioNr = 0; radioNr < 4; radioNr++) {
+        if (radioNr == 0) {
+          getFunctions(&musterDec.MSenabled[radioNr], &musterDec.MUenabled[radioNr], &musterDec.MCenabled[radioNr], &musterDec.MredEnabled[radioNr], &AfcEnabled[radioNr], &wmbus[radioNr], &wmbus_t[radioNr]);
+        } else {
+          getFunctions(&musterDec1.MSenabled[radioNr], &musterDec1.MUenabled[radioNr], &musterDec1.MCenabled[radioNr], &musterDec1.MredEnabled[radioNr], &AfcEnabled[radioNr], &wmbus[radioNr], &wmbus_t[radioNr]);
+        }
+      }
+    #else
+      for (radioNr = 0; radioNr < 4; radioNr++) {
+        if (radioNr == 0) {
+          getFunctions(&musterDec.MSenabled[radioNr], &musterDec.MUenabled[radioNr], &musterDec.MCenabled[radioNr], &musterDec.MredEnabled[radioNr], &AfcEnabled[radioNr]);
+        } else {
+          getFunctions(&musterDec1.MSenabled[radioNr], &musterDec1.MUenabled[radioNr], &musterDec1.MCenabled[radioNr], &musterDec1.MredEnabled[radioNr], &AfcEnabled[radioNr]);
+        }
+      }
+    #endif
+  #elif (defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB))
+    #ifdef CMP_CC1101
+      getFunctions(&musterDec.MSenabled, &musterDec.MUenabled, &musterDec.MCenabled, &musterDec.MredEnabled, &AfcEnabled, &wmbus, &wmbus_t);
+    #else
+      getFunctions(&musterDec.MSenabled, &musterDec.MUenabled, &musterDec.MCenabled, &musterDec.MredEnabled, &AfcEnabled);
+    #endif
   #else
     getFunctions(&musterDec.MSenabled, &musterDec.MUenabled, &musterDec.MCenabled, &musterDec.MredEnabled, &AfcEnabled);
   #endif
@@ -252,4 +375,5 @@ void EEPROM_write_ipaddress(int address, IPAddress ip) {
   EEPROM.commit();
 }
 #endif
+
 #endif // endif _FUNCTIONS_h

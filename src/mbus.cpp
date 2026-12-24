@@ -86,7 +86,9 @@ static uint8_t mbus_on(uint8_t force)
   // init RX here, each time we're idle
   RXinfo.state = 0;
   cc1101::cmdStrobe(CC1101_SIDLE);
-  cc1101::cmdStrobe(CC1101_SNOP);
+  uint8_t maxloop = 0xff; // maximal 2,55 Milisekunden warten
+  while (maxloop-- && cc1101::getMARCSTATE() != 0x01)
+         delayMicroseconds(10);
   cc1101::cmdStrobe(CC1101_SFRX);
 
   // Initialize RX info variable
@@ -127,7 +129,11 @@ void mbus_task()
     mbus_on(TRUE);
     return;
   case 1:                    // RX active, awaiting SYNC
-    if (isHigh(PIN_RECEIVE)) // PIN_RECEIVE, Asserts when sync word has been sent / received, and de-asserts at the end of the packet.
+    #ifdef ESP32
+      if (isHigh(pinReceive[radioNr])) // PIN_RECEIVE, Asserts when sync word has been sent / received, and de-asserts at the end of the packet.
+    #else
+      if (isHigh(PIN_RECEIVE)) // PIN_RECEIVE, Asserts when sync word has been sent / received, and de-asserts at the end of the packet.
+    #endif
     {
 #ifdef debug_mbus
       Serial.println(F("mbt1 sync"));
@@ -138,7 +144,11 @@ void mbus_task()
     break;
 
   case 2:                 // awaiting pkt len to read
-    if (isHigh(PIN_SEND)) // PIN_SEND, Associated to the RX FIFO: Asserts when RX FIFO is filled at or above the RX FIFO threshold. De-asserts when RX FIFO is drained below the same threshold.
+    #ifdef ESP32
+      if (isHigh(pinSend[radioNr])) // PIN_SEND, Associated to the RX FIFO: Asserts when RX FIFO is filled at or above the RX FIFO threshold. De-asserts when RX FIFO is drained below the same threshold.
+    #else
+      if (isHigh(PIN_SEND)) // PIN_SEND, Associated to the RX FIFO: Asserts when RX FIFO is filled at or above the RX FIFO threshold. De-asserts when RX FIFO is drained below the same threshold.
+    #endif
     {
       mbus_readRXFIFO(RXinfo.pByteIndex, 3, NULL, NULL); // Read the 3 first bytes from FIFO
 #ifdef debug_mbus
@@ -286,7 +296,11 @@ void mbus_task()
 
   // awaiting more data to be read
   case 3:
-    if (isHigh(PIN_SEND)) // PIN_SEND, Associated to the RX FIFO: Asserts when RX FIFO is filled at or above the RX FIFO threshold. De-asserts when RX FIFO is drained below the same threshold.
+    #ifdef ESP32
+      if (isHigh(pinSend[radioNr])) // PIN_SEND, Associated to the RX FIFO: Asserts when RX FIFO is filled at or above the RX FIFO threshold. De-asserts when RX FIFO is drained below the same threshold.
+    #else
+      if (isHigh(PIN_SEND)) // PIN_SEND, Associated to the RX FIFO: Asserts when RX FIFO is filled at or above the RX FIFO threshold. De-asserts when RX FIFO is drained below the same threshold.
+    #endif
     {
 #ifdef debug_mbus
       Serial.println(F("mbt3 read FIFO"));
@@ -321,19 +335,33 @@ void mbus_task()
   }
 
   // END OF PAKET
-  if (isLow(PIN_RECEIVE) && RXinfo.state > 1) // PIN_RECEIVE, Asserts when sync word has been sent / received, and de-asserts at the end of the packet.
+  #ifdef ESP32
+    if (isLow(pinReceive[radioNr]) && RXinfo.state > 1) // PIN_RECEIVE, Asserts when sync word has been sent / received, and de-asserts at the end of the packet.
+  #else
+    if (isLow(PIN_RECEIVE) && RXinfo.state > 1) // PIN_RECEIVE, Asserts when sync word has been sent / received, and de-asserts at the end of the packet.
+  #endif
   {
     uint8_t rssi = 0;
     uint8_t lqi = 0;
     mbus_readRXFIFO(RXinfo.pByteIndex, (uint8_t)RXinfo.bytesLeft, &rssi, &lqi);
-		int8_t freqErr = cc1101::readReg(0x32, CC1101_STATUS); // 0x32 (0xF2): FREQEST – Frequency Offset Estimate from Demodulator
-		if (AfcEnabled == 1) {
-			cc1101::freqErrAvg = cc1101::freqErrAvg - float(cc1101::freqErrAvg / 8.0) + float(freqErr / 8.0);  // Mittelwert über Abweichung
-			// freqErrAvg = freqErrAvg - float(freqErrAvg / 10.0) + float(freqErr / 10.0);  // Mittelwert über Abweichung
-			// freqErrAvg = freqErrAvg - float(freqErrAvg / 12.0) + float(freqErr / 12.0);  // Mittelwert über Abweichung
-			cc1101::freqOffAcc += round(cc1101::freqErrAvg);
-			cc1101::writeReg(0x0C, cc1101::freqOffAcc); // 0x0C: FSCTRL0 – Frequency Synthesizer Control
-		}
+    int8_t freqErr = cc1101::readReg(0x32, CC1101_STATUS); // 0x32 (0xF2): FREQEST – Frequency Offset Estimate from Demodulator
+    #ifdef ESP32
+      if (AfcEnabled[radioNr] == 1) {
+        cc1101::freqErrAvg[radioNr] = cc1101::freqErrAvg[radioNr] - float(cc1101::freqErrAvg[radioNr] / 8.0) + float(freqErr / 8.0);  // Mittelwert über Abweichung
+        // freqErrAvg = freqErrAvg - float(freqErrAvg / 10.0) + float(freqErr / 10.0);  // Mittelwert über Abweichung
+        // freqErrAvg = freqErrAvg - float(freqErrAvg / 12.0) + float(freqErr / 12.0);  // Mittelwert über Abweichung
+        cc1101::freqOffAcc[radioNr] += round(cc1101::freqErrAvg[radioNr]);
+        cc1101::writeReg(0x0C, cc1101::freqOffAcc[radioNr]); // 0x0C: FSCTRL0 – Frequency Synthesizer Control
+      }
+    #else
+      if (AfcEnabled == 1) {
+        cc1101::freqErrAvg = cc1101::freqErrAvg - float(cc1101::freqErrAvg / 8.0) + float(freqErr / 8.0);  // Mittelwert über Abweichung
+        // freqErrAvg = freqErrAvg - float(freqErrAvg / 10.0) + float(freqErr / 10.0);  // Mittelwert über Abweichung
+        // freqErrAvg = freqErrAvg - float(freqErrAvg / 12.0) + float(freqErr / 12.0);  // Mittelwert über Abweichung
+        cc1101::freqOffAcc += round(cc1101::freqErrAvg);
+        cc1101::writeReg(0x0C, cc1101::freqOffAcc); // 0x0C: FSCTRL0 – Frequency Synthesizer Control
+      }
+      #endif
     // RXinfo.state = 4; // decode!
 #ifdef debug_mbus
     Serial.println(F("mbt3 END OF PAKET"));
@@ -425,7 +453,7 @@ void mbus_task()
         msg += char(MSG_START);
         msg += F("MN;D=");
         if (wmbusFrameTypeB) {
-          msg += "Y"; // special marker for frame type B
+          msg += 'Y'; // special marker for frame type B
         }
         for (uint16_t i = 0; i < rxLength; i++) {
           msg += cc1101::dec2hex(MBpacket[i]); // uint8_t MBpacket[291];
@@ -436,26 +464,26 @@ void mbus_task()
         msg += rssi;
         msg += F(";A=");
         msg += freqErr;
-        msg += ";";
+        msg += ';';
         msg += char(MSG_END);
-        msg += "\n";
+        msg += '\n';
         MSG_PRINT(msg);
       #else
-				MSG_PRINT(char(MSG_START));
-				MSG_PRINT(F("MN;D="));
-				if (wmbusFrameTypeB) {
-					MSG_PRINT(F("Y")); // special marker for frame type B
-				}
-				for (uint16_t i = 0; i < rxLength; i++) {
-					MSG_PRINTtoHEX(MBpacket[i]);
-				}
-				MSG_PRINTtoHEX(lqi);
-				MSG_PRINTtoHEX(rssi);
-				MSG_PRINT(F(";R="));
-				MSG_PRINT(rssi);
-				MSG_PRINT(F(";A="));
-				MSG_PRINT(freqErr);
-				MSG_PRINT(';');
+        MSG_PRINT(char(MSG_START));
+        MSG_PRINT(F("MN;D="));
+        if (wmbusFrameTypeB) {
+          MSG_PRINT(F("Y")); // special marker for frame type B
+        }
+        for (uint16_t i = 0; i < rxLength; i++) {
+          MSG_PRINTtoHEX(MBpacket[i]);
+        }
+        MSG_PRINTtoHEX(lqi);
+        MSG_PRINTtoHEX(rssi);
+        MSG_PRINT(F(";R="));
+        MSG_PRINT(rssi);
+        MSG_PRINT(F(";A="));
+        MSG_PRINT(freqErr);
+        MSG_PRINT(';');
         MSG_PRINT(char(MSG_END));
         MSG_PRINT("\n");
       #endif
@@ -588,7 +616,7 @@ void mbus_task()
   //uint8_t iw = 0;
   while (!TXinfo.complete) {
     if (digitalReadFast(GDO0) == 0) {
-      // if (isLow(pinSend[radionr])) {
+      // if (isLow(pinSend[radioNr])) {
       //txStatus = cc1101::readReg(CC110x_TXBYTES,CC110x_STATUS);
       // Write data fragment to TX FIFO
       bytesToWrite = MIN(TX_AVAILABLE_FIFO, TXinfo.bytesLeft);
@@ -672,8 +700,8 @@ void mbus_task()
             MBpacket[i] = val;
             i++;
         }
-        //MSG_BUILD(" radionr=");
-        //MSG_BUILD(radionr);
+        //MSG_BUILD(" radioNr=");
+        //MSG_BUILD(radioNr);
         if (debug == true) {
             MSG_BUILD_LF("");
         }
