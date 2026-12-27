@@ -30,8 +30,7 @@ http://www.fhemwiki.de/wiki/SIGNALDuino
 
 ### ESP32 Notes
 
-If you encounter problems compiling for ESP32, sorry the code for this microcontroller is currently not finished tested with all variants from ESP32. Contributors are welcome. If you have mane errors from fastDelegate.h try adding this compiler flag:
- -Wno-unused-local-typedef
+If you encounter problems compiling for ESP32, sorry the code for this microcontroller is currently not finished tested with all variants from ESP32. Contributors are welcome.
 
 ### Signal from my device ist not detected
 

@@ -42,13 +42,22 @@ void DBG_PRINTtoHEX(uint8_t b) {  // this function is the alternative to sprintf
 #include "signalDecoder.h"
 
 extern char IB_1[15];  // 14 characters + '\0'
-extern bool hasCC1101;
 extern SignalDetectorClass musterDec;
 extern volatile bool blinkLED;
 extern uint8_t ccmode;          // xFSK
-#ifdef CMP_CC1101
+
+#ifdef ESP32
+	extern bool AfcEnabled[4];
+	extern bool hasCC1101[4];
+	extern uint8_t radioNr;
+	#ifdef CMP_CC1101
+		extern bool wmbus[4];
+		extern bool wmbus_t[4];
+	#endif
+#else
 	extern bool AfcEnabled;
-	#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
+	extern bool hasCC1101;
+	#if defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB)
 		extern bool wmbus;
 		extern bool wmbus_t;
 	#endif
@@ -76,7 +85,97 @@ namespace commands {
 	inline void getConfig()
 	{
 		#ifdef CMP_CC1101
-			if (cc1101::ccmode == 3) { // ASK/OOK = 3 (default)
+			#ifdef ESP32
+				if (cc1101::ccmode[radioNr] == 3) // ASK/OOK = 3 (default)
+			#else
+				if (cc1101::ccmode == 3) // ASK/OOK = 3 (default)
+			#endif
+			{ // ASK/OOK = 3 (default)
+				#ifdef ESP32
+					MSG_PRINT(F("MS="));
+					if (radioNr == 0) {
+						MSG_PRINT(musterDec.MSenabled[radioNr], DEC);
+					} else {
+						MSG_PRINT(musterDec1.MSenabled[radioNr], DEC);
+					}
+					MSG_PRINT(F(";MU="));
+					if (radioNr == 0) {
+						MSG_PRINT(musterDec.MUenabled[radioNr], DEC);
+					} else {
+						MSG_PRINT(musterDec1.MUenabled[radioNr], DEC);
+					}
+					MSG_PRINT(F(";MC="));
+					if (radioNr == 0) {
+						MSG_PRINT(musterDec.MCenabled[radioNr], DEC);
+					} else {
+						MSG_PRINT(musterDec1.MCenabled[radioNr], DEC);
+					}
+					MSG_PRINT(F(";Mred="));
+					if (radioNr == 0) {
+						MSG_PRINTLN(musterDec.MredEnabled[radioNr], DEC);
+					} else {
+						MSG_PRINTLN(musterDec1.MredEnabled[radioNr], DEC);
+					}
+				#else // ASK/OOK kein ESP32
+					MSG_PRINT(F("MS="));
+					MSG_PRINT(musterDec.MSenabled, DEC);
+					MSG_PRINT(F(";MU="));
+					MSG_PRINT(musterDec.MUenabled, DEC);
+					MSG_PRINT(F(";MC="));
+					MSG_PRINT(musterDec.MCenabled, DEC);
+					MSG_PRINT(F(";Mred="));
+					MSG_PRINTLN(musterDec.MredEnabled, DEC);
+        #endif
+			} else {                   // FSK
+				MSG_PRINT(F("MN=1"));
+				#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
+					MSG_PRINT(F(";WMBus="));
+					#ifdef ESP32
+						MSG_PRINT(wmbus[radioNr], DEC);
+					#else
+						MSG_PRINT(wmbus, DEC);
+					#endif
+					MSG_PRINT(F(";WMBus_T="));
+					#ifdef ESP32
+						MSG_PRINT(wmbus_t[radioNr], DEC);
+					#else
+						MSG_PRINT(wmbus_t, DEC);
+					#endif
+				#endif
+				MSG_PRINT(F(";AFC="));
+				#ifdef ESP32
+					MSG_PRINTLN(AfcEnabled[radioNr], DEC);
+				#else
+					MSG_PRINTLN(AfcEnabled, DEC);
+				#endif
+			}
+		#else // kein CC1101
+			#ifdef ESP32
+				MSG_PRINT(F("MS="));
+				if (radioNr == 0) {
+					MSG_PRINT(musterDec.MSenabled[radioNr], DEC);
+				} else {
+					MSG_PRINT(musterDec1.MSenabled[radioNr], DEC);
+				}
+				MSG_PRINT(F(";MU="));
+				if (radioNr == 0) {
+					MSG_PRINT(musterDec.MUenabled[radioNr], DEC);
+				} else {
+					MSG_PRINT(musterDec1.MUenabled[radioNr], DEC);
+				}
+				MSG_PRINT(F(";MC="));
+				if (radioNr == 0) {
+					MSG_PRINT(musterDec.MCenabled[radioNr], DEC);
+				} else {
+					MSG_PRINT(musterDec1.MCenabled[radioNr], DEC);
+				}
+				MSG_PRINT(F(";Mred="));
+				if (radioNr == 0) {
+					MSG_PRINTLN(musterDec.MredEnabled[radioNr], DEC);
+				} else {
+					MSG_PRINTLN(musterDec1.MredEnabled[radioNr], DEC);
+				}
+			#else // kein ESP32
 				MSG_PRINT(F("MS="));
 				MSG_PRINT(musterDec.MSenabled, DEC);
 				MSG_PRINT(F(";MU="));
@@ -85,26 +184,7 @@ namespace commands {
 				MSG_PRINT(musterDec.MCenabled, DEC);
 				MSG_PRINT(F(";Mred="));
 				MSG_PRINTLN(musterDec.MredEnabled, DEC);
-			} else {                   // FSK
-				MSG_PRINT(F("MN=1"));
-	  			#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
-					MSG_PRINT(F(";WMBus="));
-					MSG_PRINT(wmbus, DEC);
-					MSG_PRINT(F(";WMBus_T="));
-					MSG_PRINT(wmbus_t, DEC);
-				#endif
-				MSG_PRINT(F(";AFC="));
-				MSG_PRINTLN(AfcEnabled, DEC);
-			}
-		#else
-			MSG_PRINT(F("MS="));
-			MSG_PRINT(musterDec.MSenabled, DEC);
-			MSG_PRINT(F(";MU="));
-			MSG_PRINT(musterDec.MUenabled, DEC);
-			MSG_PRINT(F(";MC="));
-			MSG_PRINT(musterDec.MCenabled, DEC);
-			MSG_PRINT(F(";Mred="));
-			MSG_PRINTLN(musterDec.MredEnabled, DEC);
+			#endif
 		#endif
 	}
 
@@ -118,30 +198,72 @@ namespace commands {
 
 		switch (IB_1[flagIdx])
 		{
-			case 'S' : //MS
-				bptr = &musterDec.MSenabled;
-				break;
-			case 'U' : //MU
-				bptr = &musterDec.MUenabled;
-				break;
-			case 'C' : //MC
-				bptr = &musterDec.MCenabled;
-				break;
-			case 'R' : //Mreduce
-				bptr = &musterDec.MredEnabled;
-				break;
-			#ifdef CMP_CC1101
-			case 'A' : //Afc
-				bptr = &AfcEnabled;
-				break;
-			#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
-			case 'W' : //WMBus
-				bptr = &wmbus;
-				break;
-			case 'T' : //WMBus_T
-				bptr = &wmbus_t;
-				break;
-			#endif
+			#ifdef ESP32
+				case 'S' : //MS
+					if (radioNr == 0) {
+						bptr = &musterDec.MSenabled[radioNr];
+					} else {
+						bptr = &musterDec1.MSenabled[radioNr];
+					}
+					break;
+				case 'U' : //MU
+					if (radioNr == 0) {
+						bptr = &musterDec.MUenabled[radioNr];
+					} else {
+						bptr = &musterDec1.MUenabled[radioNr];
+					}
+					break;
+				case 'C' : //MC
+					if (radioNr == 0) {
+						bptr = &musterDec.MCenabled[radioNr];
+					} else {
+						bptr = &musterDec1.MCenabled[radioNr];
+					}
+					break;
+				case 'R' : //Mreduce
+					if (radioNr == 0) {
+						bptr = &musterDec.MredEnabled[radioNr];
+					} else {
+						bptr = &musterDec1.MredEnabled[radioNr];
+					}
+					break;
+				#ifdef CMP_CC1101
+					case 'A' : //Afc
+						bptr = &AfcEnabled[radioNr];
+						break;
+					case 'W' : //WMBus
+						bptr = &wmbus[radioNr];
+						break;
+					case 'T' : //WMBus_T
+						bptr = &wmbus_t[radioNr];
+						break;
+				#endif
+			#else // Ende ifdef ESP32
+				case 'S' : //MS
+					bptr = &musterDec.MSenabled;
+					break;
+				case 'U' : //MU
+					bptr = &musterDec.MUenabled;
+					break;
+				case 'C' : //MC
+					bptr = &musterDec.MCenabled;
+					break;
+				case 'R' : //Mreduce
+					bptr = &musterDec.MredEnabled;
+					break;
+				#ifdef CMP_CC1101
+					case 'A' : //Afc
+						bptr = &AfcEnabled;
+						break;
+					#if defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB)
+						case 'W' : //WMBus
+							bptr = &wmbus;
+							break;
+						case 'T' : //WMBus_T
+							bptr = &wmbus_t;
+						break;
+					#endif
+				#endif
 			#endif
 			default:
 				return;
@@ -158,7 +280,37 @@ namespace commands {
 			default:
 				return;
 		}
-		#if defined (CMP_CC1101) && (defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB))
+		#ifdef ESP32
+			#ifdef CMP_CC1101
+				if (radioNr == 0) {
+					if (persist) {
+						storeFunctions(musterDec.MSenabled[radioNr], musterDec.MUenabled[radioNr], musterDec.MCenabled[radioNr], musterDec.MredEnabled[radioNr], AfcEnabled[radioNr], wmbus[radioNr], wmbus_t[radioNr]);
+					} else {
+						applyFunctions(AfcEnabled[radioNr], wmbus[radioNr], wmbus_t[radioNr]);
+					}
+				} else {
+					if (persist) {
+						storeFunctions(musterDec1.MSenabled[radioNr], musterDec1.MUenabled[radioNr], musterDec1.MCenabled[radioNr], musterDec1.MredEnabled[radioNr], AfcEnabled[radioNr], wmbus[radioNr], wmbus_t[radioNr]);
+					} else {
+						applyFunctions(AfcEnabled[radioNr], wmbus[radioNr], wmbus_t[radioNr]);
+					}
+				}
+			#else
+				if (radioNr == 0) {
+					if (persist) {
+						storeFunctions(musterDec.MSenabled[radioNr], musterDec.MUenabled[radioNr], musterDec.MCenabled[radioNr], musterDec.MredEnabled[radioNr], AfcEnabled[radioNr]);
+					} else {
+						applyFunctions(AfcEnabled[radioNr]);
+					}
+				} else {
+					if (persist) {
+						storeFunctions(musterDec1.MSenabled[radioNr], musterDec1.MUenabled[radioNr], musterDec1.MCenabled[radioNr], musterDec1.MredEnabled[radioNr], AfcEnabled[radioNr]);
+					} else {
+						applyFunctions(AfcEnabled[radioNr]);
+					}
+				}
+			#endif
+		#elif defined (CMP_CC1101) && (defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB))
 			if (persist) {
 				storeFunctions(musterDec.MSenabled, musterDec.MUenabled, musterDec.MCenabled, musterDec.MredEnabled, AfcEnabled, wmbus, wmbus_t);
 			} else {
@@ -185,21 +337,33 @@ namespace commands {
 		uint8_t val = strtol(b, nullptr, 16);
 
 		if (persist) {
-			EEPROM.write(reg, val); //Todo pruefen ob reg hier um 1 erhoeht werden muss
+			#ifdef ESP32
+				EEPROM.write(reg + (radioNr * 64), val);
+			#else
+				EEPROM.write(reg, val);
+			#endif
 		}
 		DBG_PRINT(reg);
 		DBG_PRINT('=');
-
 		DBG_PRINTLN(val);
 
 #ifdef CMP_CC1101
-		if (hasCC1101) {
+	#ifdef ESP32
+		if (hasCC1101[radioNr])
+	#else
+		if (hasCC1101)
+	#endif
+		{
 			cc1101::writeCCreg(reg, val);
 		}
 
 		if (reg == 0x10 + 2) {       // 0x10 MDMCFG4 bwidth 325 kHz (EEPROM-Addresse + 2)
 			// adr 0x00 IOCFG2, the CC1101 is the reference if the EEPROM is not written
-			const uint8_t iocfg2 = (persist || !hasCC1101) ? EEPROM.read(2) : cc1101::readReg(0x00, CC1101_CONFIG);
+			#ifdef ESP32
+				const uint8_t iocfg2 = (persist || !hasCC1101[radioNr]) ? EEPROM.read(2 + (radioNr * 64)) : cc1101::readReg(0x00, CC1101_CONFIG);
+			#else
+				const uint8_t iocfg2 = (persist || !hasCC1101) ? EEPROM.read(2) : cc1101::readReg(0x00, CC1101_CONFIG);
+			#endif
 
 			if (iocfg2 == 13) {     // adr 0x00 is only on OOK/ASK 0D (GD0) | DN022 -- CC110x CC111x OOK ASK Register Settings (Rev. E) "... optimum register settings for OOK/ASK operation."
 				DBG_PRINTLN(F("optimum register settings for OOK/ASK operation"));
@@ -213,9 +377,18 @@ namespace commands {
 					val = 0xB6;         // FREND1 = 0xB6
 				}
 				if (persist) {
-					EEPROM.write(reg, val);
+					#ifdef ESP32
+						EEPROM.write(reg + (radioNr * 64), val);
+					#else
+						EEPROM.write(reg, val);
+					#endif
 				}
-				if (hasCC1101) {
+				#ifdef ESP32
+					if (hasCC1101[radioNr])
+				#else
+					if (hasCC1101)
+				#endif
+				{
 					cc1101::writeCCreg(reg, val);
 				}
 				reg = 0x03 + 2;             // 0x03 FIFOTHR (EEPROM-Addresse + 2)
@@ -229,9 +402,18 @@ namespace commands {
 					val = 0x07;           // FIFOTHR = 0x07
 				}
 				if (persist) {
-					EEPROM.write(reg, val);
+					#ifdef ESP32
+						EEPROM.write(reg + (radioNr * 64), val);
+					#else
+						EEPROM.write(reg, val);
+					#endif
 				}
-				if (hasCC1101) {
+				#ifdef ESP32
+					if (hasCC1101[radioNr])
+				#else
+					if (hasCC1101)
+				#endif
+				{
 					cc1101::writeCCreg(reg, val);
 				}
 			}
@@ -248,20 +430,30 @@ namespace commands {
 	// WR discards changes made with w and CV and loads CC1101 registers and feature flags from EEPROM again
 	inline void reloadConfig()
 	{
-		#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
+		#if defined (ESP32)
+			if (radioNr == 0) {
+				getFunctions(&musterDec.MSenabled[radioNr], &musterDec.MUenabled[radioNr], &musterDec.MCenabled[radioNr], &musterDec.MredEnabled[radioNr], &AfcEnabled[radioNr], &wmbus[radioNr], &wmbus_t[radioNr]);
+			} else {
+				getFunctions(&musterDec1.MSenabled[radioNr], &musterDec1.MUenabled[radioNr], &musterDec1.MCenabled[radioNr], &musterDec1.MredEnabled[radioNr], &AfcEnabled[radioNr], &wmbus[radioNr], &wmbus_t[radioNr]);
+			}
+		#elif defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB)
 			getFunctions(&musterDec.MSenabled, &musterDec.MUenabled, &musterDec.MCenabled, &musterDec.MredEnabled, &AfcEnabled, &wmbus, &wmbus_t);
 		#else
 			getFunctions(&musterDec.MSenabled, &musterDec.MUenabled, &musterDec.MCenabled, &musterDec.MredEnabled, &AfcEnabled);
 		#endif
-		if (hasCC1101) {
-			cc1101::CCinit();
-		}
-		#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
+		#if defined (ESP32)
+			applyFunctions(AfcEnabled[radioNr], wmbus[radioNr], wmbus_t[radioNr]);
+		#elif defined (ESP8266) || defined (ARDUINO_MAPLEMINI_F103CB)
 			applyFunctions(AfcEnabled, wmbus, wmbus_t);
 		#else
 			applyFunctions(AfcEnabled);
 		#endif
-	}
+		#ifdef ESP32
+			if (hasCC1101[radioNr]) cc1101::CCinit();
+		#else
+			if (hasCC1101) cc1101::CCinit();
+		#endif
+  }
 #endif
 
 	inline void configSET()
@@ -308,7 +500,12 @@ namespace commands {
 			MSG_PRINT(cmd_write); MSG_PRINT(FPSTR(TXT_BLANK));
 			MSG_PRINT(cmd_status); MSG_PRINT(FPSTR(TXT_BLANK));
 #ifdef CMP_CC1101
-			if (hasCC1101) {
+	#ifdef ESP32
+			if (hasCC1101[radioNr])
+	#else
+			if (hasCC1101)
+	#endif
+			{
 				MSG_PRINT(cmd_writeVolatile); MSG_PRINT(FPSTR(TXT_BLANK));
 				MSG_PRINT(cmd_patable); MSG_PRINT(FPSTR(TXT_BLANK));
 				MSG_PRINT(cmd_ccFactoryReset); MSG_PRINT(FPSTR(TXT_BLANK));
@@ -322,7 +519,12 @@ namespace commands {
 		case cmd_Version:
 			MSG_PRINT(F("V " PROGVERS PROGNAME));
 #ifdef CMP_CC1101
-			if (hasCC1101) {
+	#ifdef ESP32
+			if (hasCC1101[radioNr])
+	#else
+			if (hasCC1101)
+	#endif
+			{
 				MSG_PRINT(FPSTR(TXT_CC1101));
 				MSG_PRINT('(');
 #endif
@@ -393,7 +595,12 @@ namespace commands {
 					break;
 	#ifdef CMP_CC1101
 				default:
-					if (isxdigit(IB_1[1]) && isxdigit(IB_1[2]) && hasCC1101) {
+		#ifdef ESP32
+					if (isxdigit(IB_1[1]) && isxdigit(IB_1[2]) && hasCC1101[radioNr])
+		#else
+					if (isxdigit(IB_1[1]) && isxdigit(IB_1[2]) && hasCC1101)
+		#endif
+					{
 						uint8_t val = (uint8_t)strtol(IB_1+1, nullptr, 16);
 						cc1101::readCCreg(val);
 					}
@@ -402,14 +609,24 @@ namespace commands {
 			break;
 #ifdef CMP_CC1101
 		case cmd_ccFactoryReset:
-			if (hasCC1101) {
+			#ifdef ESP32
+				if (hasCC1101[radioNr])
+			#else
+				if (hasCC1101)
+			#endif
+			{
 				cc1101::ccFactoryReset();
 				cc1101::CCinit();
 				dumpEEPROM();
 			}
 			break;
 		case cmd_patable:  // example: x12
-			if (isHexadecimalDigit(IB_1[1]) && isHexadecimalDigit(IB_1[2]) && hasCC1101) {
+			#ifdef ESP32
+				if (isHexadecimalDigit(IB_1[1]) && isHexadecimalDigit(IB_1[2]) && hasCC1101[radioNr])
+			#else
+				if (isHexadecimalDigit(IB_1[1]) && isHexadecimalDigit(IB_1[2]) && hasCC1101)
+			#endif
+			{
 				uint8_t val = (uint8_t)strtol(IB_1+1, nullptr, 16);
 				cc1101::writeCCpatable(val);
 				MSG_PRINT(FPSTR(TXT_WRITE));
@@ -420,7 +637,12 @@ namespace commands {
 
 #endif
 		case cmd_read:  // r<adr> read EEPROM, example: r0a, r03n
-			if (isHexadecimalDigit(IB_1[1]) && isHexadecimalDigit(IB_1[2]) && hasCC1101) {
+			#ifdef ESP32
+				if (isHexadecimalDigit(IB_1[1]) && isHexadecimalDigit(IB_1[2]) && hasCC1101[radioNr])
+			#else
+				if (isHexadecimalDigit(IB_1[1]) && isHexadecimalDigit(IB_1[2]) && hasCC1101)
+			#endif
+			{
 				const uint8_t reg = (uint8_t)strtol(IB_1+1, nullptr, 16);
 				MSG_PRINT(FPSTR(TXT_EEPROM));
 				MSG_PRINT(FPSTR(TXT_BLANK));
@@ -447,14 +669,7 @@ namespace commands {
 			if (IB_1[1] == 'S' && IB_1[2] == '3')
 			{
 				#ifdef CMP_CC1101
-				cc1101::commandStrobes();
-					#if defined (ESP8266) || defined (ESP32) || defined (ARDUINO_MAPLEMINI_F103CB)
-					if (IB_1[3] == '4') { // 0x34 SRX Enable RX.
-						if (wmbus == 1) { // WMBus
-							mbus_init(wmbus_t + 1); // WMBus mode S or T
-						}
-					}
-					#endif
+					cc1101::commandStrobes();
 				#endif
 #ifdef CMP_CC1101
 			} else if (IB_1[1] == 'R') {
@@ -471,7 +686,11 @@ namespace commands {
 		break;
 		case cmd_status:
 #ifdef CMP_CC1101
+	#ifdef ESP32
+			if (hasCC1101[radioNr] && !cc1101::regCheck())
+	#else
 			if (hasCC1101 && !cc1101::regCheck())
+	#endif
 			{
 				MSG_PRINT(FPSTR(TXT_CC1101));
 				MSG_PRINT(FPSTR(TXT_DOFRESET));

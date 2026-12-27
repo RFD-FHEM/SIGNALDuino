@@ -23,7 +23,7 @@
 #define BAUDRATE               115200
 #define FIFO_LENGTH            200
 #define EE_MAGIC_OFFSET        0
-#define addr_features          0xff
+#define EE_FEATURES            0xFF
 
 char IB_1[15]; // Input Buffer one - capture commands, 14 characters + '\0' (always null terminated)
 void disableReceive();

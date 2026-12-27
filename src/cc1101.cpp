@@ -5,14 +5,24 @@
 #endif
 
 #define ccMaxBuf 64                  // for cc1101 FIFO, variable is better to revised
-uint8_t cc1101::ccmode = 3;          // MDMCFG2–Modem Configuration Bit 6:4 default ASK/OOK
 uint8_t cc1101::revision = 0x01;
-uint8_t ccBuf[ccMaxBuf];             // for cc1101 FIFO, if Circuit board for more cc110x -> ccBuf expand ( ccBuf[radionr][ccMaxBuf] )
-int8_t cc1101::freqOffAcc = 0;
-float cc1101::freqErrAvg = 0;
+uint8_t ccBuf[ccMaxBuf];             // for cc1101 FIFO
+#ifdef ESP32
+  uint8_t cc1101::ccmode[4] = {3,3,0,0};          // MDMCFG2–Modem Configuration Bit 6:4 default ASK/OOK
+  int8_t cc1101::freqOffAcc[4] = {0,0,0,0};
+  float cc1101::freqErrAvg[4] = {0,0,0,0};
+#else
+  uint8_t cc1101::ccmode = 3;          // MDMCFG2–Modem Configuration Bit 6:4 default ASK/OOK
+  int8_t cc1101::freqOffAcc = 0;
+  float cc1101::freqErrAvg = 0;
+#endif
 extern volatile bool blinkLED;
 extern void MSG_PRINTtoHEX(uint8_t a);
-extern bool AfcEnabled;
+#ifdef ESP32
+  extern bool AfcEnabled[4];
+#else
+  extern bool AfcEnabled;
+#endif
 
 const uint8_t cc1101::initVal[] PROGMEM =
 {
@@ -29,7 +39,8 @@ const uint8_t cc1101::initVal[] PROGMEM =
 0x32, // 08 PKTCTRL0  45
 0x00, // 09 ADDR
 0x00, // 0A CHANNR
-0x06, // 0B FSCTRL1   0F     152kHz IF Frquency
+//0x06, // 0B FSCTRL1   0F     152kHz IF Frquency
+0x08, // 0B FSCTRL1   0F     203.125 kHz, from SmartRF Studio, SWRA215E Design Note DN022 CC110x/CC111x OOK/ASK Register Settings
 0x00, // 0C FSCTRL0
 0x10, // 0D FREQ2     1E     Freq   #12  Reg Pos 0C
 0xB0, // 0E FREQ1     C4                 Reg Pos 0D
@@ -64,14 +75,13 @@ const uint8_t cc1101::initVal[] PROGMEM =
 };
 
 #ifdef ETHERNET_PRINT
-String cc1101::dec2hex(uint8_t val) { // convert one byte to hex string, return hex string "00" from dec 0
-  char ret[3];
-  ret[0] = (val >> 4);
-  ret[1] = (val & 0x0F);
-  ret[0] = (ret[0] > 9 ? ret[0] + 55 : ret[0] + '0');
-  ret[1] = (ret[1] > 9 ? ret[1] + 55 : ret[1] + '0');
-  ret[2] = '\0';
-  return ret;
+const char* cc1101::dec2hex(uint8_t val) {
+  static constexpr char hexChars[] = "0123456789ABCDEF";
+  static char buf[3];
+  buf[0] = hexChars[val >> 4];
+  buf[1] = hexChars[val & 0x0F];
+  buf[2] = '\0';
+  return buf;
 }
 #endif
 
@@ -80,7 +90,6 @@ byte cc1101::hex2int(byte hex) {    // convert a hexdigit to int (smallest varia
 	else if (hex >= 'a' && hex <= 'f') hex = hex - 'a' + 10;
 	else if (hex >= 'A' && hex <= 'F') hex = hex - 'A' + 10;
 	return hex;
-	// printf ("%d\n",$hex) ??
 }
 
 uint8_t cc1101::sendSPI(const uint8_t val) {        // send byte via SPI
@@ -171,7 +180,11 @@ void cc1101::writePatable(void) {
 	wait_Miso();                                    // wait until MISO goes low
 	sendSPI(CC1101_PATABLE | CC1101_WRITE_BURST);   // send register address
 	for (uint8_t i = 0; i < 8; i++) {
-		sendSPI(EEPROM.read(EE_CC1101_PA + i));     // send value
+		#ifdef ESP32
+			sendSPI(EEPROM.read(EE_CC1101_PA + i + radioNr * 64));     // send value
+		#else
+			sendSPI(EEPROM.read(EE_CC1101_PA + i));     // send value
+		#endif
 	}
 	cc1101_Deselect();
 }
@@ -244,15 +257,10 @@ void cc1101::commandStrobes(void) {
 			val = cmdStrobe(reg);
 			delay(1);
 			val1 = cmdStrobe(0x3D);                 //  No operation. May be used to get access to the chip status byte.
-
-      /*
-       *  sprintf_P(b, PSTR("cmdStrobeReg %02X chipStatus %02X delay1 %02X"), reg, val >> 4, val1 >> 4); // is 110 bytes bigger
-       */
-			//
-
-      MSG_PRINT(F("cmdStrobeReg ")); MSG_PRINTtoHEX(reg); MSG_PRINT(F(" chipStatus ")); MSG_PRINTtoHEX(val >> 4);
-      MSG_PRINT(F(" delay1 ")); MSG_PRINTtoHEX(val1 >> 4); // cmdStrobeReg 36 chipStatus 00 delay1 00
-      MSG_PRINTLN("");
+			// ToDo: Ausgaben nur für Tests?
+			MSG_PRINT(F("cmdStrobeReg ")); MSG_PRINTtoHEX(reg); MSG_PRINT(F(" chipStatus ")); MSG_PRINTtoHEX(val >> 4);
+			MSG_PRINT(F(" delay1 ")); MSG_PRINTtoHEX(val1 >> 4); // cmdStrobeReg 36 chipStatus 00 delay1 00
+			MSG_PRINTLN("");
 		}
 	}
 }
@@ -261,29 +269,36 @@ void cc1101::writeCCreg(uint8_t reg, uint8_t var) { // write CC1101 register
 	if (reg > 1 && reg < 0x40) {
 		writeReg(reg - EE_CC1101_CFG, var);
 
-	if (reg - EE_CC1101_CFG == 18) {
-		ccmode = ( var & 0x70 ) >> 4;                // read modulation direct from 0x12 MDMCFG2
-	}
-
-    /*
-     * sprintf(b,"W%02X%02X",reg,var); // is 48 bytes bigger
-     */
-		
-    MSG_PRINT('W');
-    MSG_PRINTtoHEX(reg);
-    MSG_PRINTtoHEX(var);
-    MSG_PRINTLN("");
+		if (reg - EE_CC1101_CFG == 18) {
+			#ifdef ESP32
+				ccmode[radioNr] = ( var & 0x70 ) >> 4;       // read modulation direct from 0x12 MDMCFG2
+			#else
+				ccmode = ( var & 0x70 ) >> 4;                // read modulation direct from 0x12 MDMCFG2
+			#endif
+		}
+		// ToDo: Ausgaben nur für Tests?
+		MSG_PRINT('W');
+		MSG_PRINTtoHEX(reg);
+		MSG_PRINTtoHEX(var);
+		MSG_PRINTLN("");
 	}
 }
 
 void cc1101::writeCCpatable(uint8_t var) {          // write 8 byte to patable (kein pa ramping)
 	for (uint8_t i = 0; i < 8; i++) {
-		if (i == 1) {
-			EEPROM.write(EE_CC1101_PA + i, var);
-		}
-		else {
-			EEPROM.write(EE_CC1101_PA + i, 0);
-		}
+		#ifdef ESP32
+			if (i == 1) {
+				EEPROM.write(EE_CC1101_PA + i + radioNr * 64, var);
+			} else {
+				EEPROM.write(EE_CC1101_PA + i + radioNr * 64, 0);
+			}
+		#else
+			if (i == 1) {
+				EEPROM.write(EE_CC1101_PA + i, var);
+		  }	else {
+				EEPROM.write(EE_CC1101_PA + i, 0);
+			}
+		#endif
 	}
 	#if defined(ESP8266) || defined(ESP32)
 		EEPROM.commit();
@@ -292,17 +307,17 @@ void cc1101::writeCCpatable(uint8_t var) {          // write 8 byte to patable (
 }
 
 uint8_t cc1101::chipVersionRev() {
+  // For register addresses in the range 0x30-0x3D, the burst bit is used to select between status registers,
+  // burst bit is one, and command strobes, burst bit is zero (see 10.4 below).
 	return readReg((revision == 0x01 ? CC1101_VERSION_REV01 : CC1101_VERSION_REV00), CC1101_READ_SINGLE);
 };
 
 uint8_t cc1101::chipVersion() {
 	uint8_t version = chipVersionRev();
-
 	if (cc1101::revision != 0x00 && (version == 0xFF || version == 0x00)) {
 		revision = 0x00;
 		version = chipVersionRev();
 	}
-
 	return version;
 }
 
@@ -332,12 +347,24 @@ void cc1101::setup() {
 	pinAsInput(misoPin);
 #endif
 
-pinAsOutput(csPin);                // set pins for SPI communication
+#ifndef ARDUINO_MAPLEMINI_F103CB
+  #ifdef ESP32
+    for (uint8_t i = 0; i < 4; i++) {
+      pinAsOutput(csPin[i]);
+      digitalHigh(csPin[i]);
+      pinAsInput(pinReceive[i]);         // gdo2
+      pinAsInput(pinSend[i]);            // gdo0 Pin, sicherheitshalber bis zum CC1101 init erstmal input   
+    }
+  #else
+    pinAsOutput(csPin);                // set chip select pin for SPI communication
+    pinAsInput(PIN_RECEIVE);           // gdo2
+    pinAsInput(PIN_SEND);              // gdo0 Pin, sicherheitshalber bis zum CC1101 init erstmal input   
+  #endif
+#endif
 
 #ifdef PIN_MARK433
 	pinAsInputPullUp(PIN_MARK433);
 #endif
-
 
 #if !defined(ESP8266) && !defined(ESP32) && !defined(ARDUINO_MAPLEMINI_F103CB)
 	SPCR = _BV(SPE) | _BV(MSTR);       // SPI speed = CLK/4
@@ -347,15 +374,16 @@ pinAsOutput(csPin);                // set pins for SPI communication
 #elif ARDUINO_MAPLEMINI_F103CB
 	SPI_2.begin();                     // Initialize the SPI_2 port
 	SPI_2.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
-	digitalHigh(csPin);
+	pinAsOutput(csPin);                // set chip select pin for SPI communication
+	digitalHigh(csPin);                // SPI init
 #else
-	SPI.setDataMode(SPI_MODE0);
-	SPI.setBitOrder(MSBFIRST);
-	SPI.begin();
-	SPI.setClockDivider(SPI_CLOCK_DIV4);
+	#if defined(ESP32)
+		SPI.begin(SCK, MISO, MOSI, SS);
+	#else
+		SPI.begin();
+	#endif
+	SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0)); // CC1101, max 10 Mhz, SPI-Mode 0
 #endif
-pinAsInput(PIN_RECEIVE);               // gdo2
-pinAsInput(PIN_SEND);                  // gdo0Pi, sicherheitshalber bis zum CC1101 init erstmal input   
 
 #ifndef ARDUINO_MAPLEMINI_F103CB
 	digitalHigh(sckPin);
@@ -371,43 +399,45 @@ uint8_t cc1101::getRSSI() {
 	return readReg((revision == 0x01 ? CC1101_RSSI_REV01 : CC1101_RSSI_REV00), CC1101_STATUS);
 }
 
-uint8_t cc1101::getMARCSTATE() {                            // xFSK, Control state machine state
-	return readReg(CC1101_MARCSTATE_REV00, CC1101_STATUS);  // xFSK, Pruefen ob Umwandung von uint to int den richtigen Wert zurueck gibt
+uint8_t cc1101::getMARCSTATE() { // CC1101-SPI-Bug, see TI Errata SWRZ020
+  uint8_t state1, state2;
+  do  {
+        state1 = readReg(CC1101_MARCSTATE_REV00, CC1101_STATUS) & 0x1F;
+        state2 = readReg(CC1101_MARCSTATE_REV00, CC1101_STATUS) & 0x1F;
+      } while (state1 != state2);
+  return state1;
 }
 
 uint8_t cc1101::getRXBYTES() {                             // xFSK
 	return readReg(CC1101_SFTX,CC1101_STATUS);
 }
 
-bool readRXFIFO(uint8_t len) {                             // xFSK
-	bool dup = true;
-	uint8_t rx;
-
+void readRXFIFO(uint8_t len) {                             // xFSK
 	cc1101_Select();                                       // select CC1101
 	cc1101::sendSPI(CC1101_RXFIFO | CC1101_READ_BURST);    // send register address
 	for (uint8_t i = 0; i < len; i++) {
-		rx = cc1101::sendSPI(0x00);                        // read result
-		if (rx != ccBuf[i]) {                              // if Circuit board for more cc110x -> ccBuf expand ( if (rx != ccBuf[radionr][i] ) )
-			dup = false;
-			ccBuf[i] = rx;                                 // if Circuit board for more cc110x -> ccBuf expand ( if (rx != ccBuf[radionr][i] = rx ) )
-		}
+		ccBuf[i] = cc1101::sendSPI(0x00);                    // read result
 	}
 	cc1101_Deselect();
-	return dup;
 }
 
 uint8_t cc1101::flushrx() {                                // xFSK, Flush the RX FIFO buffer
 	if (cmdStrobeTo(CC1101_SIDLE) == false) {
 		return false;
 	}
-	cmdStrobe(CC1101_SNOP);
 	cmdStrobe(CC1101_SFRX);
 	return true;
 }
 
 void cc1101::setIdleMode() {
-	cmdStrobe(CC1101_SIDLE);                               // Idle mode
-	delay(1);
+	cmdStrobe(CC1101_SIDLE); // Idle anfordern
+	// Warten, bis der Chip wirklich im IDLE-Status (0x01) ist
+	uint8_t maxloop = 0xff; // maximal 2,55 Milisekunden warten
+	while (maxloop-- && cc1101::getMARCSTATE() != 0x01)
+				delayMicroseconds(10);
+	// Zur Sicherheit RX- und TX-FIFO leeren (behebt Overflows/Underflows)
+	cmdStrobe(CC1101_SFRX);
+	cmdStrobe(CC1101_SFTX);
 }
 
 uint8_t cc1101::currentMode() {
@@ -417,25 +447,28 @@ uint8_t cc1101::currentMode() {
 void cc1101::setReceiveMode()
 {
 	setIdleMode();
+#ifdef CMP_CC1101
 	uint8_t maxloop = 0xff;
-
 	while (maxloop-- && (cmdStrobe(CC1101_SRX) & CC1101_STATUS_STATE_BM) != CC1101_STATE_RX) // RX enable
 		delay(1);
-#ifdef CMP_CC1101
   if (maxloop == 0) { DBG_PRINT(FPSTR(TXT_CC1101)); DBG_PRINTLN(F(": Setting RX failed")); }
 #endif
-	pinAsInput(PIN_SEND);
+#ifdef ESP32
+  pinAsInput(pinSend[radioNr]);
+#else
+  pinAsInput(PIN_SEND);
+#endif
 }
 
 void cc1101::setTransmitMode()
 {
 #ifdef CMP_CC1101
+  setIdleMode(); // A SFTX or SFRX command strobe can only be issued in the IDLE, TXFIFO_UNDERFLOW, or RXFIFO_OVERFLOW states.
   if (cmdStrobeTo(CC1101_SFTX) == false) {  // flush TX with wait MISO timeout
     DBG_PRINT(FPSTR(TXT_CC1101)); DBG_PRINTLN(F(": Setting TX failed"));
     return;
   }
 
-	setIdleMode();
 	uint8_t maxloop = 0xff;
 	while (maxloop-- && (cmdStrobe(CC1101_STX) & CC1101_STATUS_STATE_BM) != CC1101_STATE_TX)  // TX enable
 		delay(1);
@@ -443,7 +476,11 @@ void cc1101::setTransmitMode()
     DBG_PRINT(FPSTR(TXT_CC1101)); DBG_PRINTLN(F(": Setting TX failed"));
     return;
 	}
-	pinAsOutput(PIN_SEND);      // gdo0Pi, sicherheitshalber bis zum CC1101 init erstmal input
+  #ifdef ESP32
+    pinAsOutput(pinSend[radioNr]);
+  #else
+    pinAsOutput(PIN_SEND);      // gdo0 Pin
+  #endif
   return;
 #endif
 }
@@ -496,16 +533,27 @@ bool cc1101::regCheck()
 
 void cc1101::ccFactoryReset() {                            // reset CC1101 and set default values
 	for (uint8_t i = 0; i < sizeof(cc1101::initVal); i++) {
-		EEPROM.write(EE_CC1101_CFG + i, pgm_read_byte(&initVal[i]));
+		#ifdef ESP32
+			EEPROM.write(EE_CC1101_CFG + i + radioNr * 64, pgm_read_byte(&initVal[i]));
+		#else
+			EEPROM.write(EE_CC1101_CFG + i, pgm_read_byte(&initVal[i]));
+		#endif
 		DBG_PRINT('.');
 	}
 	for (uint8_t i = 0; i < 8; i++) {
-		if (i == 1) {
-			EEPROM.write(EE_CC1101_PA + i, PATABLE_DEFAULT);
-		}
-		else {
-			EEPROM.write(EE_CC1101_PA + i, 0);
-		}
+		#ifdef ESP32
+			if (i == 1) {
+				EEPROM.write(EE_CC1101_PA + i + radioNr * 64, PATABLE_DEFAULT);
+			} else {
+				EEPROM.write(EE_CC1101_PA + i + radioNr * 64, 0);
+			}
+		#else
+			if (i == 1) {
+				EEPROM.write(EE_CC1101_PA + i, PATABLE_DEFAULT);
+			}	else {
+			  EEPROM.write(EE_CC1101_PA + i, 0);
+		  }
+		#endif
 	}
 	#if defined(ESP8266) || defined(ESP32)
 		EEPROM.commit();
@@ -515,46 +563,50 @@ void cc1101::ccFactoryReset() {                            // reset CC1101 and s
   #endif
 }
 
-void cc1101::CCinit(void) {                                // initialize CC1101
+void cc1101::CCpor(void) {                     // power-on reset CC110x
 #ifdef CMP_CC1101
 	DBG_PRINT(FPSTR(TXT_CCINIT)); 
-
-	cc1101_Deselect();                                     // some deselect and selects to init the cc1101
-	delayMicroseconds(30);
-
+	cc1101_Deselect();                           // Strobe CSn low / high.
+	delayMicroseconds(40);                       // Hold CSn low and then high for at least 40 μs relative to pulling CSn low
 	// Begin of power on reset
-	cc1101_Select();
-	delayMicroseconds(30);
-
+	cc1101_Select();                             // Pull CSn low and wait for SO to go low (CHIP_RDYn).
+	delayMicroseconds(40); 
 	cc1101_Deselect();
 	delayMicroseconds(45);
-
 	DBG_PRINT(F("SRES started,"));
-	cmdStrobe(CC1101_SRES);                                // send reset
+	cmdStrobe(CC1101_SRES);                      // Issue the SRES strobe on the SI line.
 	DBG_PRINT(F("POR done,"));
 	delay(10);
+#endif
+}
 
+void cc1101::CCinit(void) {                                // initialize CC1101
+#ifdef CMP_CC1101
 	cc1101_Select();
 	DBG_PRINT(FPSTR(TXT_EEPROM)); 	DBG_PRINT(FPSTR(TXT_BLANK));	DBG_PRINT(FPSTR(TXT_READ));
 	wait_Miso();                                           // Wait until MISO goes low
-
 	sendSPI(0x00 | CC1101_WRITE_BURST);
 	for (uint8_t i = 0; i < sizeof(cc1101::initVal); i++) {         // write EEPROM value to cc1101
-		sendSPI(EEPROM.read(EE_CC1101_CFG + i));
+		#ifdef ESP32
+			sendSPI(EEPROM.read((EE_CC1101_CFG + i) + (radioNr * 64)));
+		#else
+			sendSPI(EEPROM.read(EE_CC1101_CFG + i));
+		#endif
 		DBG_PRINT('.');
 	}
-
 	cc1101_Deselect();
 	delayMicroseconds(10);                                          // ### todo: welcher Wert ist als delay sinnvoll? ###
-
-	ccmode = ( (EEPROM.read(EE_CC1101_CFG + 18) ) & 0x70 ) >> 4;    // first read modulation direct from 0x12 MDMCFG2
+	#ifdef ESP32
+		ccmode[radioNr] = ( (EEPROM.read((EE_CC1101_CFG + 18) + (radioNr * 64)) ) & 0x70 ) >> 4; // first read modulation direct from 0x12 MDMCFG2
+	#else
+		ccmode = ( (EEPROM.read(EE_CC1101_CFG + 18) ) & 0x70 ) >> 4;    // first read modulation direct from 0x12 MDMCFG2
+	#endif
 
 	writePatable();                                                 // write PatableArray to patable reg
 	DBG_PRINTLN(F("done"));
 
 	delay(1);
 	setReceiveMode();
-
 #endif
 }
 
@@ -562,45 +614,48 @@ void cc1101::CCinit(void) {                                // initialize CC1101
 void cc1101::getRxFifo() {           // xFSK
 	uint8_t fifoBytes;
 
-	if (isHigh(PIN_RECEIVE)) {                     // wait for CC1100_FIFOTHR given bytes to arrive in FIFO
+#ifdef ESP32
+	if (isHigh(pinReceive[radioNr])) // wait for CC1100_FIFOTHR given bytes to arrive in FIFO
+#else
+	if (isHigh(PIN_RECEIVE)) // wait for CC1100_FIFOTHR given bytes to arrive in FIFO
+#endif
+	{ // wait for CC1100_FIFOTHR given bytes to arrive in FIFO
 		#ifdef PIN_LED_INVERSE
 			digitalWrite(PIN_LED, blinkLED);
 		#else
 			digitalWrite(PIN_LED, !blinkLED);
 		#endif
 
-/*
- * Ralf ( mode numbering == own selection )
- * cc1101 Mode: 0 - normal ASK/OOK, 1 - FIFO, 2 - FIFO ohne dup, 3 - FIFO LaCrosse, 4 - experimentell, 9 - FIFO mit Debug Ausgaben
- *
- * Sidey ( mode numbering == cc1101 data sheet setting numbering 0x12: MDMCFG2–Modem Configuration )
- * cc1101 Mode: 0 - FIFO LaCrosse, 3 - normal ASK/OOK
- * 
-    if (ccmode == 4) {
-      cc1101::ccStrobe_SIDLE(); // start over syncing
-    }
-*/
-
-		fifoBytes = cc1101::getRXBYTES();          // & 0x7f; // read len, transfer RX fifo
+		fifoBytes = cc1101::getRXBYTES();          // get Number of bytes in RX FIFO
 		if (fifoBytes > 0) {
-			uint8_t marcstate;
 			uint8_t RSSI = cc1101::getRSSI();
 			int8_t freqErr = cc1101::readReg(0x32, CC1101_READ_BURST); // 0x32 (0xF2): FREQEST – Frequency Offset Estimate from Demodulator
-			if (AfcEnabled == 1) {
-				cc1101::freqErrAvg = cc1101::freqErrAvg - float(cc1101::freqErrAvg / 8.0) + float(freqErr / 8.0);  // Mittelwert über Abweichung
-				// freqErrAvg = freqErrAvg - float(freqErrAvg / 10.0) + float(freqErr / 10.0);  // Mittelwert über Abweichung
-				// freqErrAvg = freqErrAvg - float(freqErrAvg / 12.0) + float(freqErr / 12.0);  // Mittelwert über Abweichung
-				cc1101::freqOffAcc += round(cc1101::freqErrAvg);
-				cc1101::writeReg(0x0C, cc1101::freqOffAcc); // 0x0C: FSCTRL0 – Frequency Synthesizer Control
-			}
-			if (fifoBytes < 0x80) { // 0x80 = 128, RXoverflow?
-				if (fifoBytes > ccMaxBuf) {
-					fifoBytes = ccMaxBuf; // 64 Byte
+			#ifdef ESP32
+				if (AfcEnabled[radioNr] == 1) {
+					cc1101::freqErrAvg[radioNr] = cc1101::freqErrAvg[radioNr] - float(cc1101::freqErrAvg[radioNr] / 8.0) + float(freqErr / 8.0);  // Mittelwert über Abweichung
+					// freqErrAvg = freqErrAvg - float(freqErrAvg / 10.0) + float(freqErr / 10.0);  // Mittelwert über Abweichung
+					// freqErrAvg = freqErrAvg - float(freqErrAvg / 12.0) + float(freqErr / 12.0);  // Mittelwert über Abweichung
+					cc1101::freqOffAcc[radioNr] += round(cc1101::freqErrAvg[radioNr]);
+					cc1101::writeReg(0x0C, cc1101::freqOffAcc[radioNr]); // 0x0C: FSCTRL0 – Frequency Synthesizer Control
+				}
+			#else
+				if (AfcEnabled == 1) {
+					cc1101::freqErrAvg = cc1101::freqErrAvg - float(cc1101::freqErrAvg / 8.0) + float(freqErr / 8.0);  // Mittelwert über Abweichung
+					// freqErrAvg = freqErrAvg - float(freqErrAvg / 10.0) + float(freqErr / 10.0);  // Mittelwert über Abweichung
+					// freqErrAvg = freqErrAvg - float(freqErrAvg / 12.0) + float(freqErr / 12.0);  // Mittelwert über Abweichung
+					cc1101::freqOffAcc += round(cc1101::freqErrAvg);
+					cc1101::writeReg(0x0C, cc1101::freqOffAcc); // 0x0C: FSCTRL0 – Frequency Synthesizer Control
+				}
+			#endif
+
+			if (fifoBytes < 0x80) {       // 0x80 = 128, RXoverflow?
+				if (fifoBytes > ccMaxBuf) { // ccMaxBuf = 64 Byte
+					fifoBytes = ccMaxBuf;
 				}
 				readRXFIFO(fifoBytes); // read FIFO in ccBuf[]
 				#ifdef ETHERNET_PRINT
 					String msg = "";
-					msg.reserve(160); // 64 * 2 = 128 + 32 = 160 (32 Byte for "MN;D=;R=239;A=-255" etc.) 
+					msg.reserve(160); // 64 * 2 = 128 + 32 = 160 (32 Byte for "MN;D=;R=239;A=-255" etc.)
 					msg += char(MSG_START);
 					msg += F("MN;D=");
 					for (uint8_t i = 0; i < fifoBytes; i++) {
@@ -610,9 +665,9 @@ void cc1101::getRxFifo() {           // xFSK
 					msg += RSSI;
 					msg += F(";A=");
 					msg += freqErr;
-					msg += ";";
+					msg += ';';
 					msg += char(MSG_END);
-					msg += "\n";
+					msg += '\n';
 					MSG_PRINT(msg);
 				#else
 					MSG_PRINT(char(MSG_START));
@@ -629,9 +684,10 @@ void cc1101::getRxFifo() {           // xFSK
 					MSG_PRINT("\n");
 				#endif
 			}
-			marcstate = cc1101::getMARCSTATE();
-      if (marcstate == 17 || cc1101::ccmode != 3) {   // RXoverflow oder nicht ASK/OOK
-				if (cc1101::flushrx()) {                    // Flush the RX FIFO buffer
+			uint8_t marcstate = cc1101::getMARCSTATE();
+			if (marcstate == 1 || marcstate == 17) // IDLE or RXFIFO_OVERFLOW
+			{ 
+				if (cc1101::flushrx()) {             // Flush the RX FIFO buffer
 					cc1101::setReceiveMode();
 				}
 			}

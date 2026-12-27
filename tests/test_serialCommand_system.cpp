@@ -302,7 +302,7 @@ TEST_P(DecoderFlagTest, enableSetsFlagAndStoresInEeprom) {
     AfcEnabled = false;
 
     EEPROMMock* eeprom = EEPROMMockInstance();
-    EXPECT_CALL(*eeprom, write(addr_features, (uint8_t)(1 << c.bit))).Times(1);
+    EXPECT_CALL(*eeprom, write(EE_FEATURES, (uint8_t)(1 << c.bit))).Times(1);
     EXPECT_CALL(*eeprom, read(_)).Times(0);
 
     const char cmd[] = { 'C', 'E', c.flag, '\0' };
@@ -318,7 +318,7 @@ TEST_P(DecoderFlagTest, disableClearsFlagAndStoresInEeprom) {
     AfcEnabled = false;
 
     EEPROMMock* eeprom = EEPROMMockInstance();
-    EXPECT_CALL(*eeprom, write(addr_features, (uint8_t)(0x0F & ~(1 << c.bit)))).Times(1);
+    EXPECT_CALL(*eeprom, write(EE_FEATURES, (uint8_t)(0x0F & ~(1 << c.bit)))).Times(1);
     EXPECT_CALL(*eeprom, read(_)).Times(0);
 
     const char cmd[] = { 'C', 'D', c.flag, '\0' };
@@ -340,7 +340,7 @@ TEST_F(ShortCommandTest, configStoresAfcBitFromGlobalState) {
     musterDec.MSenabled = musterDec.MUenabled = musterDec.MCenabled = musterDec.MredEnabled = false;
     AfcEnabled = true;
     EEPROMMock* eeprom = EEPROMMockInstance();
-    EXPECT_CALL(*eeprom, write(addr_features, (uint8_t)((1 << 0) | (1 << 4)))).Times(1);
+    EXPECT_CALL(*eeprom, write(EE_FEATURES, (uint8_t)((1 << 0) | (1 << 4)))).Times(1);
     runShortCommand("CES");
 }
 

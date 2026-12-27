@@ -20,12 +20,16 @@
 #define maxSendEcho 100
 
 // extern String cmdstring; // for send
-// extern uint8_t radionr; // for send nur bei mehreren CC110x
+#ifdef ESP32
+  extern uint8_t radioNr;
+  extern bool AfcEnabled[4];
+#else
+  extern bool AfcEnabled;
+#endif
 extern volatile bool blinkLED;
-extern bool AfcEnabled;
 extern void MSG_PRINTtoHEX(uint8_t a);
 #ifdef DEBUG
-	extern void DBG_PRINTtoHEX(uint8_t b);
+  extern void DBG_PRINTtoHEX(uint8_t b);
 #endif
 
 void mbus_init(uint8_t wmBusMode);

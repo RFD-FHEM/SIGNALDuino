@@ -22,9 +22,13 @@ extern char IB_1[15];  // 14 characters + '\0'
 
 namespace cc1101 {
 
-	extern int8_t freqOffAcc;
-	extern float freqErrAvg;
-	
+	#ifdef ESP32
+		extern int8_t freqOffAcc[4];
+		extern float freqErrAvg[4];
+	#else
+		extern int8_t freqOffAcc;
+		extern float freqErrAvg;
+	#endif
 
 	/*
 	#ifdef ARDUINO_AVR_ICT_BOARDS_ICT_BOARDS_AVR_RADINOCC1101
@@ -37,24 +41,26 @@ namespace cc1101 {
 	*/
 
 #ifdef ARDUINO_MAPLEMINI_F103CB
-/*
-	https://forum.fhem.de/index.php/topic,106278.0.html | https://forum.fhem.de/index.php/topic,109220.0.html
-*/
+	// https://forum.fhem.de/index.php/topic,106278.0.html | https://forum.fhem.de/index.php/topic,109220.0.html
 	#define csPin   12                             // CSN  out - SPI2
 	#define mosiPin 28                             // MOSI out - SPI2
 	#define misoPin 29                             // MISO in  - SPI2
 	#define sckPin  30                             // SCLK out - SPI2
 #else
-	#define csPin   SS     // CSN  out
+	#ifdef ESP32
+		const uint8_t csPin[] = {5, 27, 17, 32};
+	#else  
+		#define csPin   SS     // CSN  out
+	#endif
 	#define mosiPin MOSI   // MOSI out
 	#define misoPin MISO   // MISO in
 	#define sckPin  SCK    // SCLK out
 #endif
 
-	#define CC1101_WRITE_BURST    0x40
-	#define CC1101_WRITE_SINGLE   0x00
-	#define CC1101_READ_BURST     0xC0
-	#define CC1101_READ_SINGLE    0x80
+	#define CC1101_WRITE_BURST    0x40 // 0100 0000
+	#define CC1101_WRITE_SINGLE   0x00 // 0000 0000
+	#define CC1101_READ_BURST     0xC0 // 1100 0000
+	#define CC1101_READ_SINGLE    0x80 // 1000 0000
 	#define CC1101_CONFIG         CC1101_READ_SINGLE
 	#define CC1101_STATUS         CC1101_READ_BURST
 
@@ -65,8 +71,12 @@ namespace cc1101 {
 	#define CC1101_IOCFG2      0x00  // GDO2 output configuration
 	#define CC1101_PKTCTRL0    0x08  // Packet config register
 
-	extern uint8_t revision;         // xFSK
-	extern uint8_t ccmode;;          // xFSK
+	extern uint8_t revision;
+#ifdef ESP32
+	extern uint8_t ccmode[4];        // xFSK
+#else
+	extern uint8_t ccmode;           // xFSK
+#endif
 	extern const uint8_t initVal[];  // xFSK
 
 	// Status registers - newer version base on 0xF0
@@ -140,8 +150,13 @@ namespace cc1101 {
 	#define wait_Miso()       { uint8_t miso_count = 255; while(isHigh(misoPin)) { delay(1); if(miso_count == 0) return      ; miso_count--; } }    // wait until SPI MISO line goes low
 	#define wait_Miso_rf()    { uint8_t miso_count = 255; while(isHigh(misoPin)) { delay(1); if(miso_count == 0) return false; miso_count--; } }    // wait until SPI MISO line goes low
 
-	#define cc1101_Select()   digitalLow(csPin)                        // select (SPI) CC1101
-	#define cc1101_Deselect() digitalHigh(csPin)
+	#ifdef ESP32
+		#define cc1101_Select()   digitalLow(cc1101::csPin[radioNr])     // select (SPI) CC1101
+		#define cc1101_Deselect() digitalHigh(cc1101::csPin[radioNr])
+	#else
+		#define cc1101_Select()   digitalLow(csPin)                      // select (SPI) CC1101
+		#define cc1101_Deselect() digitalHigh(csPin)
+	#endif
 
 	#define EE_CC1101_CFG        2
 	#define EE_CC1101_CFG_SIZE   0x29
@@ -169,15 +184,13 @@ namespace cc1101 {
 	#define CC1101_STATE_RX_OVERFLOW               0x60
 	#define CC1101_STATE_TX_UNDERFLOW              0x70
 
-
 	#ifdef ARDUINO_AVR_ICT_BOARDS_ICT_BOARDS_AVR_RADINOCC1101
 	//uint8_t RADINOVARIANT = 0;            // Standardwert welcher je radinoVarinat geaendert wird
 	#endif
 
-
-  #ifdef ETHERNET_PRINT
-    String dec2hex(uint8_t val);                                    // convert one byte to hex string, return hex string "00" from dec 0
-  #endif
+	#ifdef ETHERNET_PRINT
+		const char* dec2hex(uint8_t val);                             // convert one byte to hex string, return hex string "00" from dec 0
+	#endif
 	byte hex2int(byte hex);                                         // convert a hexdigit to int
 	uint8_t chipVersion();
 	uint8_t chipVersionRev();
@@ -193,6 +206,7 @@ namespace cc1101 {
 	uint8_t sendSPI(const uint8_t val);                             // send byte via SPI
 	uint8_t waitTo_Miso();
 
+	void CCpor();                                                   // power-on reset CC110x
 	void CCinit(void);                                              // initialize CC1101
 	void ccFactoryReset();
 	void commandStrobes(void);
