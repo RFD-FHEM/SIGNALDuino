@@ -164,18 +164,19 @@ INSTANTIATE_TEST_SUITE_P(serialCommand, Cc1101VersionTest, ::testing::Values(
     return std::string(b);
 });
 
-TEST_F(Cc1101Test, versionReadsOldAddressWhenChipReturns00OrFF) {
-    // current behaviour: with VERSION 0x00/0xFF chipVersion() switches to revision 0
-    // and reads 0x31 with a single read header (0xB1). On the CC1101 this is the
-    // command strobe SFSTXON (data sheet, table 42), not the VERSION register.
+TEST_F(Cc1101Test, versionReadsStatusRegisterAfterEmptySlot) {
+    // revision is shared by all radios. An empty slot (VERSION 0x00/0xFF) switches it
+    // to 0, later reads must still use the burst bit and must not strobe SFSTXON (0x31).
     for (uint8_t v : { (uint8_t)0x00, (uint8_t)0xFF }) {
         chip().reset();
         cc1101::revision = 0x01;
         chip().status[0x31 - 0x30] = v;
         runShort("V");
         EXPECT_EQ(0x00, cc1101::revision) << (int)v;
-        EXPECT_NE(chip().strobes.end(), std::find(chip().strobes.begin(), chip().strobes.end(), 0x31))
-            << "SFSTXON strobe, version " << (int)v;
+        chip().status[0x31 - 0x30] = 0x14;
+        EXPECT_EQ(0x14, cc1101::chipVersion()) << (int)v;
+        EXPECT_EQ(chip().strobes.end(), std::find(chip().strobes.begin(), chip().strobes.end(), 0x31))
+            << "no SFSTXON strobe, version " << (int)v;
         cap.clear();
     }
 }
