@@ -309,7 +309,7 @@ void cc1101::writeCCpatable(uint8_t var) {          // write 8 byte to patable (
 uint8_t cc1101::chipVersionRev() {
   // For register addresses in the range 0x30-0x3D, the burst bit is used to select between status registers,
   // burst bit is one, and command strobes, burst bit is zero (see 10.4 below).
-	return readReg((revision == 0x01 ? CC1101_VERSION_REV01 : CC1101_VERSION_REV00), CC1101_READ_SINGLE);
+	return readReg(CC1101_VERSION_REV00, CC1101_STATUS);
 };
 
 uint8_t cc1101::chipVersion() {
@@ -325,7 +325,7 @@ bool cc1101::checkCC1101() {
 #ifdef CMP_CC1101
 	uint8_t version = chipVersion();                // Version
 	#ifdef DEBUG
-		uint8_t partnum = readReg((revision == 0x01 ? CC1101_PARTNUM_REV01 : CC1101_PARTNUM_REV00), CC1101_READ_SINGLE);  // Partnum
+		uint8_t partnum = readReg(CC1101_PARTNUM_REV00, CC1101_STATUS);  // Partnum
 		DBG_PRINT(FPSTR(TXT_CCREVISION));	DBG_PRINT("0x"); DBG_PRINTLN(version, HEX);
 		DBG_PRINT(FPSTR(TXT_CCPARTNUM)); DBG_PRINT("0x"); DBG_PRINTLN(partnum, HEX);
 	#endif
