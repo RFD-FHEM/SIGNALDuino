@@ -33,29 +33,51 @@ static avr_irq_t *spi_in;
 
 static void on_cs(avr_irq_t *irq, uint32_t value, void *p) { if (!value) have_header = 0; }
 
+static int is_strobe_or_status(uint8_t a) { return a >= 0x30 && a <= 0x3D; }
+
+static void strobe(uint8_t cmd)
+{
+	if (cmd == 0x34) marcstate = 0x0D;                      /* SRX */
+	else if (cmd == 0x35) marcstate = 0x13;                 /* STX */
+	else if (cmd == 0x36 || cmd == 0x30) marcstate = 0x01;  /* SIDLE, SRES */
+}
+
+static uint8_t status_register(uint8_t a)
+{
+	switch (a) {
+	case 0x31: return 0x14;      /* VERSION */
+	case 0x34: return 0x20;      /* RSSI */
+	case 0x35: return marcstate; /* MARCSTATE */
+	default:   return 0x00;
+	}
+}
+
+static void spi_header(uint8_t in)
+{
+	is_read = in & 0x80; is_burst = in & 0x40; addr = in & 0x3F;
+	have_header = 1;
+	if (is_strobe_or_status(addr) && !is_burst) {  /* command strobe */
+		strobe(addr);
+		have_header = 0;
+	}
+}
+
+static uint8_t spi_data(uint8_t in)
+{
+	uint8_t out = 0x0F;
+	if (is_strobe_or_status(addr)) out = status_register(addr);
+	else if (is_read) out = reg[addr];
+	else if (addr < 0x30) reg[addr] = in;
+	if (!is_burst) have_header = 0;
+	else if (addr < 0x2F) addr++;
+	return out;
+}
+
 static void on_spi(avr_irq_t *irq, uint32_t value, void *p)
 {
-	uint8_t in = value, out = 0x0F;
-	if (!have_header) {
-		is_read = in & 0x80; is_burst = in & 0x40; addr = in & 0x3F;
-		have_header = 1;
-		if (addr >= 0x30 && addr <= 0x3D && !is_burst) {  /* command strobe */
-			if (addr == 0x34) marcstate = 0x0D;           /* SRX */
-			else if (addr == 0x35) marcstate = 0x13;      /* STX */
-			else if (addr == 0x36 || addr == 0x30) marcstate = 0x01; /* SIDLE, SRES */
-			have_header = 0;
-		}
-	} else {
-		if (addr >= 0x30 && addr <= 0x3D) {               /* status register */
-			out = addr == 0x31 ? 0x14 : addr == 0x35 ? marcstate : addr == 0x34 ? 0x20 : 0x00;
-		} else if (is_read) {
-			out = reg[addr];
-		} else if (addr < 0x30) {
-			reg[addr] = in;
-		}
-		if (!is_burst) have_header = 0;
-		else if (addr < 0x2F) addr++;
-	}
+	uint8_t out = 0x0F;
+	if (have_header) out = spi_data(value);
+	else spi_header(value);
 	avr_raise_irq(spi_in, out);
 }
 
