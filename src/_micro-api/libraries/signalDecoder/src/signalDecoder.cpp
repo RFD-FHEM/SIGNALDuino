@@ -1443,7 +1443,11 @@ bool ManchesterpatternDecoder::doDecode() {
 		{
 			const int8_t mpi = pdec->message[i]; // get pattern for further processing
 
-			if (i < pdec->message.valcount - 1 && isLong(mpi) ) {
+			// Pause >= maxPulse: processMessage() runs before the pause is stored, so the low half of the last bit is
+			// missing in message. The pause is positive if the next edge arrives while cronjob() is sampling the pin.
+			const bool endsWithPause = pdec->first != nullptr && (*(pdec->first) <= -maxPulse || *(pdec->first) >= maxPulse);
+
+			if ((i < pdec->message.valcount - 1 || (endsWithPause && mpi == longhigh)) && isLong(mpi) ) {
 				bit = bit ^ (1);
 
 				#ifdef DEBUGDECODE
@@ -1453,7 +1457,8 @@ bool ManchesterpatternDecoder::doDecode() {
 				#endif
 			} else {  // No long
 				const int8_t mpiPlusOne = pdec->message[i + 1]; // get  next pattern for further processing
-				if (    pdec->message.valcount - 2 <= i ||
+				const bool lastBitBeforePause = endsWithPause && i == pdec->message.valcount - 2 && bit == 0 && mpi == shortlow && mpiPlusOne == shorthigh;
+				if (    (pdec->message.valcount - 2 <= i && !lastBitBeforePause) ||
 					(	bit == 0 && (mpi != shortlow  || mpiPlusOne != shorthigh) ) ||
 					(	bit == 1 && (mpi != shorthigh || mpiPlusOne != shortlow) )
 				   ) {

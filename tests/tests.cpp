@@ -1466,6 +1466,50 @@ namespace arduino
 			ASSERT_EQ(1, mcdecoder.ManchesterBits.getValue(222));
 		}
 
+		// Issue #452: Somfy RTS, last bit 0. The low half of the last bit is part of the pause (>= maxPulse)
+		// which triggers processMessage() before it is stored in the message buffer.
+		TEST_F(Tests, mcSomfyLastBit0)
+		{
+			std::string dstr = "MU;P0=-32001;P1=2560;P2=-2560;P3=4850;P4=-640;P5=640;P6=-1280;P7=1280;D=121212121212123676745676547654545454545476545454545454547654767674545654745676545474545676767670;";
+			ooDecode.mcdecoder = &mcdecoder;
+			EXPECT_CALL(_mockStream, write(Matcher<uint8_t>(_))).WillRepeatedly(Return(1));
+			EXPECT_CALL(_mockStream, write(Matcher<const char *>(_))).WillRepeatedly(Return(1));
+
+			state = import_sigdata(&dstr);
+
+			ASSERT_STREQ(mcdecoder.getMessageLenStr(), ";L=57");
+			ASSERT_STREQ(mcdecoder.getMessageHexStr(), "52DFDFED465C550");
+		}
+
+		// Control for issue #452: same frame, pause below maxPulse. It is stored in the message buffer, the
+		// second pause (same sign) ends the message.
+		TEST_F(Tests, mcSomfyLastBit0PauseBelowMaxPulse)
+		{
+			std::string dstr = "MU;P0=-31000;P1=2560;P2=-2560;P3=4850;P4=-640;P5=640;P6=-1280;P7=1280;D=1212121212121236767456765476545454545454765454545454545476547676745456547456765454745456767676700;";
+			ooDecode.mcdecoder = &mcdecoder;
+			EXPECT_CALL(_mockStream, write(Matcher<uint8_t>(_))).WillRepeatedly(Return(1));
+			EXPECT_CALL(_mockStream, write(Matcher<const char *>(_))).WillRepeatedly(Return(1));
+
+			state = import_sigdata(&dstr);
+
+			ASSERT_STREQ(mcdecoder.getMessageLenStr(), ";L=57");
+			ASSERT_STREQ(mcdecoder.getMessageHexStr(), "52DFDFED465C550");
+		}
+
+		// Issue #452: cronjob() reports the pause as positive if the next edge arrives while it samples the pin.
+		TEST_F(Tests, mcSomfyLastBit0PositivePause)
+		{
+			std::string dstr = "MU;P0=32001;P1=2560;P2=-2560;P3=4850;P4=-640;P5=640;P6=-1280;P7=1280;D=121212121212123676745676547654545454545476545454545454547654767674545654745676545474545676767670;";
+			ooDecode.mcdecoder = &mcdecoder;
+			EXPECT_CALL(_mockStream, write(Matcher<uint8_t>(_))).WillRepeatedly(Return(1));
+			EXPECT_CALL(_mockStream, write(Matcher<const char *>(_))).WillRepeatedly(Return(1));
+
+			state = import_sigdata(&dstr);
+
+			ASSERT_STREQ(mcdecoder.getMessageLenStr(), ";L=57");
+			ASSERT_STREQ(mcdecoder.getMessageHexStr(), "52DFDFED465C550");
+		}
+
 		TEST_F(Tests, mcLoop1) // causes endless loop
 		{
 			std::string dstr2 = "MU;P0=-623;P1=231;P2=599;P3=-243;P4=-839;P5=857;D=01023102310102310145454541023102323232310102310101010102323101010232323231023232310102310101023102310102310101010102323101010232323231023232310102310101023102310102310545454541023102323232310102310101010102323101010232323231023232310102310101023102310102;";
